@@ -62,7 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func capture() {
-        let front = NSWorkspace.shared.frontmostApplication
+        // Resolve both source fields from one snapshot only when the clipboard changes.
+        lazy var front = NSWorkspace.shared.frontmostApplication
         if let text = history.poll(source: front?.localizedName, bundleID: front?.bundleIdentifier),
            stack.collecting {
             stack.collect(text)
@@ -233,7 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if history.storageFailed { _ = add("Storage error · Check Privacy & Retention") }
         _ = add(history.isPaused ? "Resume Capture" : "Pause Capture", #selector(togglePause))
         menu.addItem(.separator())
-        if history.items.isEmpty {
+        if history.clips.isEmpty {
             _ = add(history.isPaused ? "No history" : "Copy text to get started")
         } else {
             _ = add("Recent clips · Click to copy")

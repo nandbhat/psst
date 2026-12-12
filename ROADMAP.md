@@ -2,6 +2,17 @@
 
 An open-source, local-only clipboard manager for macOS. Pick clips in any order, see what comes next, then paste them together or one at a time.
 
+## Current milestone · Make the essentials feel effortless
+
+Freeze new features while we verify the everyday workflow. A change should make copying, finding, ordering or pasting easier, faster or more reliable. Keep the default path short and the app quiet when idle.
+
+- [ ] Verify the ordered paste workflow below in real apps, including rapid input, focus changes and denied Accessibility access.
+- [ ] Check that a single paste takes only ⇧⌘V and Return. Keep secondary controls out of the way. Make selection and renumbering easy to follow, including with Reduce Motion enabled.
+- [ ] Measure a release build with 100 text clips. Target under 100 ms from shortcut to visible panel, 50 ms from keystroke to visible search results and 100 ms from copy to capture. Target idle CPU below 0.5% and memory below 50 MB. Keep network requests at zero.
+- [ ] Prepare the open-source release after these checks. Revisit shortcut conflicts and launch at login based on everyday use. Defer compact mode and display preferences.
+
+These are targets. Background polling currently runs every 400 ms normally and 100 ms while collecting a stack. Opening history checks immediately. Rapid copies can overwrite one another between checks. Measure both copy latency and idle cost before increasing polling frequency.
+
 ## The first workflow to test
 
 Copy a name, an email address and a company. Open psst with ⇧⌘V. Select company, name and email, in that order. Each card shows its position. Move email to second place. Start a stack with ⇧⌘C. In a form, press ⌘V, Tab, ⌘V, Tab, ⌘V. The fields should contain company, email and name. The next ⌘V should behave normally.
@@ -30,7 +41,6 @@ Each checkbox is a separate piece of work. Checked items are implemented. Live m
 - [x] 11 · Support rich text and links. Preserve formatting for single pastes and offer plain text with Shift. Never fetch link previews automatically.
 - [x] 12 · Add images and file references, local Quick Look previews, type filters and drag-out. Support mixed stacks one item at a time. Disable unsupported Paste All combinations with an explanation.
 - [x] 13 · Add named pinboards, favorites, renaming and editable text snippets. Show exactly what survives expiry and offer deletion including pins.
-- [ ] 14 · Add configurable shortcuts, launch at login, compact view and multi-display preferences.
 
 ## Engineering and release checks
 

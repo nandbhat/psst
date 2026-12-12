@@ -22,7 +22,27 @@ final class MemoryClipboard: TextClipboard {
 @MainActor
 @main
 enum HistoryChecks {
+    static func testIdlePolling() {
+        let board = MemoryClipboard()
+        let history = ClipboardHistory(board: board)
+        var lookups = 0
+        func lookup() -> String {
+            lookups += 1
+            return "test.notes"
+        }
+        for _ in 0..<100 { history.poll(source: lookup(), bundleID: lookup()) }
+        history.togglePause()
+        board.text = "ignored"
+        history.poll(source: lookup(), bundleID: lookup())
+        precondition(lookups == 0 && board.readCount == 0)
+        history.togglePause()
+        board.text = "visible"
+        history.poll(source: lookup(), bundleID: lookup())
+        precondition(lookups == 2 && history.clips.first?.bundleID == "test.notes")
+    }
+
     static func main() throws {
+        if CommandLine.arguments.contains("--benchmark") { benchmark() }
         try testRetention()
         try testFormats()
         try testMedia()
@@ -36,6 +56,7 @@ enum HistoryChecks {
         testStack()
         testStackControls()
         testHistory()
+        testIdlePolling()
         if CommandLine.arguments.contains("--integration") { testExcludedCopies(); testFormatPasteboard() }
         print("History checks passed")
     }

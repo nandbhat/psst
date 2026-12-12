@@ -80,12 +80,15 @@ public final class ClipboardHistory {
     }
 
     @discardableResult
-    public func poll(source: @autoclosure () -> String? = nil, bundleID: String? = nil) -> ClipContent? {
+    public func poll(source: @autoclosure () -> String? = nil,
+                     bundleID resolveID: @autoclosure () -> String? = nil) -> ClipContent? {
         expire()
         let change = board.changeCount
         guard change != lastChange else { return nil }
         lastChange = change
-        guard !isPaused, !excluded(bundleID), let value = board.readContent(limit: policy.maxBytes),
+        guard !isPaused else { return nil }
+        let bundleID = resolveID()
+        guard !excluded(bundleID), let value = board.readContent(limit: policy.maxBytes),
               !value.text.isEmpty, value.byteCount <= policy.maxBytes,
               board.changeCount == change else { return nil }
         return remember(value, source: source(), bundleID: bundleID) ? value : nil

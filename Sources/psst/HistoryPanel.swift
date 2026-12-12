@@ -590,11 +590,14 @@ private struct HistoryStrip: View {
 }
 
 private struct OrderBadge: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let number: Int?
 
     var body: some View {
         if let number {
             Text(String(number)).font(.caption.bold().monospacedDigit())
+                .contentTransition(reduceMotion ? .identity : .numericText())
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: number)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 5).frame(minWidth: 22, minHeight: 22)
                 .background(Color.accentColor, in: Capsule())

@@ -16,6 +16,12 @@ The build script generates the app icon, includes the MIT license and signs the 
 
 The test runner is a Swift executable so it also works with Command Line Tools installations without XCTest. Run `swift run HistoryChecks --integration` in a graphical session for private pasteboard coverage. The checks use synthetic content. Launching the app itself starts monitoring the system clipboard.
 
+## Measuring the essentials
+
+Run `swift run -c release HistoryChecks --benchmark` for median and 95th percentile timings over 100 iterations with synthetic clips. This isolates search, selection and capture logic. It excludes the system clipboard, polling delay, rendering and delivery to another app.
+
+For the [roadmap targets](ROADMAP.md), record the Mac model, OS and build. Measure the first opening separately from repeated openings. Use a timed screen recording for shortcut to first usable frame and typing to updated results. Check idle CPU and memory over a minute in Activity Monitor with the panel closed and 100 text clips in memory. When testing capture latency, time from a synthetic clipboard write to its appearance in history before invoking any command that forces a poll.
+
 ## Project map
 
 - `Sources/ClipboardCore` contains history, storage, selection, search and stack behavior.
