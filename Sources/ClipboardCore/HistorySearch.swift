@@ -33,6 +33,16 @@ public struct HistorySearch {
         }
     }
 
+    public var filterSummary: String? {
+        let app: String
+        switch source {
+        case .all: return kind?.rawValue
+        case .unknown: app = "Unknown app"
+        case .app(let name): app = name
+        }
+        return kind.map { app + " · " + $0.rawValue } ?? app
+    }
+
     public func quickIndex(_ digit: Int) -> Int? {
         guard (1...9).contains(digit), digit <= results.count else { return nil }
         return results[digit - 1]

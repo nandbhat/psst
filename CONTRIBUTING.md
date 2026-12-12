@@ -38,7 +38,7 @@ Contributions are distributed under the [MIT license](LICENSE).
 ## Manual checks for panel changes
 
 1. Copy a fictional name, company and email. Open ⇧⌘V. Select cards with the plus buttons in a different order. Verify the badges, order list and combined preview agree.
-2. Search for a single result. Check that Return uses the ordered selection and ⌘1 uses only that result. Repeat with Accessibility disabled and verify manual copy.
+2. Search for a single result. Combine source and type filters, then clear them from the Filter menu. Verify the query and marked order survive. Check that Return uses the ordered selection and ⌘1 uses only that result. Repeat with Accessibility disabled and verify manual copy.
 3. Copy formatted text from TextEdit and an HTTP link from a browser. Check Return, Shift+Return, individual stack items and plain-text Paste All in a rich-text document.
 4. Drag a row, reverse the list and start a stack. Paste into a disposable form with ⌘V and Tab. Check focus, repeated values, skip, undo, cancel and the next ordinary paste.
 5. Test light and dark appearances, a narrow window, a second display and a full-screen app. Check keyboard navigation, VoiceOver labels and shortcut conflicts.

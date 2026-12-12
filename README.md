@@ -24,7 +24,7 @@ Copy text after launch. Click the clipboard icon in the menu bar to see up to te
 Press ⇧⌘V or choose Open History in the menu. The panel appears at the bottom of the display under the pointer. Its cards show a snapshot of the history when opened. The app label is estimated from the frontmost app at capture time and can be wrong if you switch quickly.
 
 - Scroll horizontally, click a card or use ← and → to select.
-- Press Return to paste the selection. Double-click a card to paste that card alone. Drag a card into an app that accepts its format to copy it there.
+- Press Return or click **Paste** to paste the selection. Without Accessibility access, the button reads **Copy**. Double-click a card to paste that card alone. Drag a card into an app that accepts its format to copy it there.
 - Escape or ⇧⌘V dismisses the panel without copying.
 - If another app owns the shortcut, Open History remains available in the menu.
 
@@ -47,7 +47,7 @@ Use the **History** menu in the clipboard panel to open Favorites, Snippets or a
 - Copy a PNG, JPEG or TIFF image, or use ⌃⇧⌘4 to capture a region to the clipboard. Saving a screenshot to disk alone does not add it to history. Image clips keep the original image bytes.
 - Copy files or folders in Finder. Each copy becomes a single card holding the local file URLs in order. A copied image file is a file reference. Moving, deleting or unmounting the original can make a reference unavailable. Deleting a card leaves the original untouched.
 - Click the eye or press **⌘Y** to inspect the focused card. Files open in an embedded macOS Quick Look view. Use the file arrows for a grouped Finder copy. Images use an in-memory preview, and text and links show their local text. Press Escape to return to the cards.
-- **All types** filters text, rich text, links, images or files and folders. Combine it with the app filter and search. File cards match names. Image cards show dimensions.
+- Choose **Filter → Type** to narrow results to text, rich text, links, images or files and folders. Combine it with the app filter and search. File cards match names. Image cards show dimensions.
 - **Paste All** combines file-only clips into one Finder selection or text-based clips into a string. Multiple image clips and mixed media require **Start Stack**. Each stack step preserves the original format. A missing file leaves its entry in the stack for retry or Skip.
 - Dragging a card offers that clip, including every reference in a grouped file card, as a copy. The destination decides which formats it accepts.
 
@@ -61,7 +61,7 @@ psst recognizes HTTP and HTTPS links and searches both the display text and the 
 
 ## Find and quick paste
 
-Open ⇧⌘V and start typing, or press ⌘F to select the search field. Search runs locally across the full text of each clip, including text beyond the card preview. Choose a source in **All apps** to narrow the matches. Unknown app lists clips without an app label.
+Open ⇧⌘V and start typing, or press ⌘F to select the search field. Search runs locally across the full text of each clip, including text beyond the card preview. Choose **Filter → Source app** to narrow the matches. Unknown app lists clips without an app label. The menu shows active filters. Choose **Clear filters** inside that menu to keep your search text.
 
 - While editing the query, press ↓ or Tab to return to the cards. Use ← and → to move between matches and Space to mark a card. Escape in the search field clears both filters and returns to the cards.
 - Press ⌘1 through ⌘9 to paste just the corresponding result. The shortcut labels at the bottom of the first nine cards follow the filtered results. Without Accessibility permission, quick paste copies the result for manual pasting.
@@ -90,7 +90,7 @@ For example, select company, email, then name. Press ⌥↑ to move name above e
 
 Start with either workflow.
 
-- **From history** — Open ⇧⌘V, mark clips and arrange them in paste order. Click Start Stack or press ⇧⌘C. Each clip stays separate regardless of the Paste All separator.
+- **From history** — Open ⇧⌘V, mark clips and arrange them in paste order. The **Start Stack** button appears when you mark the first clip. Click it or press ⇧⌘C. Each clip stays separate regardless of the Paste All separator.
 - **From new copies** — Press ⇧⌘C with no clips marked, or choose Collect Paste Stack from the menu. Copy items in the order you need them. Repeats count separately. The first paste or Copy Next stops collection.
 
 The floating panel lists the remaining clips in order and highlights the next one. Wait for the first item to appear. With direct paste enabled and the shortcut available, press ⌘V or click Paste Next once per item. For example, copy a name and an email, focus the name field, then press ⌘V, Tab, ⌘V. In manual mode click Copy Next for each item, then use ordinary ⌘V in the destination. Copy Next advances immediately.

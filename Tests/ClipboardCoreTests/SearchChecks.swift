@@ -21,6 +21,12 @@ extension HistoryChecks {
         precondition(HistorySearch(clips, source: .unknown).results == [0])
         precondition(HistorySearch(clips, source: .app("Mail")).results == [1, 2])
         precondition(HistorySearch(clips, query: "cafe", source: .app("Notes")).results == [3])
+        precondition(results.filterSummary == nil)
+        precondition(HistorySearch(clips, kind: .image).filterSummary == "Images")
+        precondition(HistorySearch(clips, source: .unknown).filterSummary == "Unknown app")
+        let filtered = HistorySearch(clips, query: "cafe", source: .app("Mail"), kind: .text)
+        precondition(filtered.filterSummary == "Mail · Text" && filtered.results == [1])
+        precondition(HistorySearch(clips, query: filtered.query).results == [1, 3])
         let empty = HistorySearch(clips, query: "tea", source: .app("Notes"))
         precondition(empty.quickIndex(1) == nil && empty.navigate(from: 0, by: 1) == nil)
 

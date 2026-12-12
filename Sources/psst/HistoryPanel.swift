@@ -410,17 +410,7 @@ private struct HistoryStrip: View {
             }, perform: organize)
             SearchBox(clips: clips, selection: selection)
                 .frame(minWidth: 100, idealWidth: 230, maxWidth: 300)
-            sourcePicker
-            Picker("Type", selection: Binding(
-                get: { selection.search.kind },
-                set: { selection.filter(clips, query: selection.search.query, source: selection.search.source, kind: $0) }
-            )) {
-                Text("All types").tag(ClipKind?.none)
-                ForEach(ClipKind.allCases, id: \.self) { kind in
-                    Text(kind.rawValue).tag(Optional(kind))
-                }
-            }
-            .labelsHidden().frame(width: 118).help("Filter by content type")
+            filters
             Button {
                 selection.field?.window?.makeFirstResponder(nil)
                 selection.inspecting.toggle()
@@ -429,29 +419,37 @@ private struct HistoryStrip: View {
             }
             .disabled(!selection.search.results.contains(selection.index))
             .accessibilityLabel("Toggle preview").help("Quick Look (⌘Y)")
-            if selection.marked.ids.isEmpty {
-                Text(selection.search.results.count == 1 ? "1 clip" : "\(selection.search.results.count) clips").monospacedDigit().foregroundStyle(.secondary)
-            } else {
+            Spacer(minLength: 0)
+            if !selection.marked.ids.isEmpty {
                 Button { selection.clearMarks() } label: {
                     Label("\(selection.marked.ids.count) selected", systemImage: "xmark.circle.fill")
                 }
                 .buttonStyle(.borderless)
                 .help("Clear selection without deleting clips")
                 .accessibilityLabel("Clear selection of \(selection.marked.ids.count) clips")
-            }
-            Spacer(minLength: 0)
-            if !clips.isEmpty {
+            } else if !selection.search.results.isEmpty && !selection.inspecting {
                 ViewThatFits(in: .horizontal) {
-                    Text("Space to select    ⇧↩ Plain text    ↩ " + (canPaste ? "Paste" : "Copy"))
-                    Text(canPaste ? "↩ Paste" : "↩ Copy")
+                    Text("Space to select")
                     Color.clear.frame(width: 0)
                 }.font(.callout).foregroundStyle(.secondary)
             }
-            Button(action: startStack) {
-                Label(selection.stackActive ? "Cancel Stack" : "Start Stack", systemImage: "square.stack")
+            if selection.stackActive || !selection.marked.ids.isEmpty {
+                Button(action: startStack) {
+                    Label(selection.stackActive ? "Cancel Stack" : "Start Stack", systemImage: "square.stack")
+                }
+                .help(selection.stackActive ? "Cancel the current stack" : "Start a stack (⇧⌘C)")
             }
-            .disabled(!selection.stackActive && paused && selection.marked.ids.isEmpty)
-            .help(selection.stackActive ? "Cancel the current stack" : "Start a stack (⇧⌘C)")
+            if selection.marked.ids.count < 2 &&
+                (!selection.marked.ids.isEmpty || selection.search.results.contains(selection.index)) {
+                Button(action: paste) {
+                    HStack(spacing: 6) {
+                        Text(canPaste ? "Paste" : "Copy")
+                        Image(systemName: "return").imageScale(.small).accessibilityHidden(true)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .help(canPaste ? "Paste (Return) · Plain text (⇧Return)" : "Copy (Return) · Plain text (⇧Return)")
+            }
             Button(action: close) { Image(systemName: "xmark.circle.fill").font(.title3) }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
                 .accessibilityLabel("Close history").help("Close (Esc)")
@@ -498,7 +496,7 @@ private struct HistoryStrip: View {
                                 Button("Browse History") { selection.filter(clips, query: "", source: .all, scope: .history) }
                             } else {
                                 Label("No matching clips", systemImage: "magnifyingglass")
-                                Button("Clear filters") { selection.filter(clips, query: "", source: .all) }
+                                Button("Clear search and filters") { selection.filter(clips, query: "", source: .all) }
                             }
                         }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
@@ -515,6 +513,34 @@ private struct HistoryStrip: View {
         }
     }
 
+    private var filters: some View {
+        let search = selection.search
+        let title = search.filterSummary
+        return Menu {
+            sourcePicker
+            Picker("Type", selection: Binding(
+                get: { selection.search.kind },
+                set: { selection.filter(clips, query: search.query, source: search.source, kind: $0) }
+            )) {
+                Text("All types").tag(ClipKind?.none)
+                ForEach(ClipKind.allCases, id: \.self) { kind in
+                    Text(kind.rawValue).tag(Optional(kind))
+                }
+            }.pickerStyle(.menu)
+            if title != nil {
+                Divider()
+                Button("Clear filters") { selection.filter(clips, query: search.query, source: .all) }
+            }
+        } label: {
+            Label(title ?? "Filter", systemImage: title == nil
+                  ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: title == nil ? 78 : 185)
+        .help(title ?? "Filter by source app or content type")
+    }
+
     private var sourcePicker: some View {
         let apps = Set(clips.compactMap(\.source)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         return Picker("Source app", selection: Binding(
@@ -529,8 +555,7 @@ private struct HistoryStrip: View {
                 Text("Unknown app").tag(HistorySearch.Source.unknown)
             }
         }
-        .labelsHidden().pickerStyle(.menu).frame(width: 138)
-        .help("Filter by source app")
+        .pickerStyle(.menu)
     }
 
     private var cards: some View {
