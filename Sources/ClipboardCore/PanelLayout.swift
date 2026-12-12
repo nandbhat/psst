@@ -5,6 +5,15 @@ public enum PanelLayout {
         screen.insetBy(dx: 12, dy: 12).divided(atDistance: inspecting ? 540 : (preview ? 376 : 252), from: .minYEdge).slice
     }
 
+    public static func noticeFrame(size: CGSize, stack: CGRect, screen: CGRect) -> CGRect {
+        let bounds = screen.insetBy(dx: 8, dy: 8)
+        let below = stack.minY - size.height - 10
+        let y = below >= bounds.minY ? below : stack.maxY + 10
+        return CGRect(x: max(bounds.minX, min(stack.midX - size.width / 2, bounds.maxX - size.width)),
+                      y: max(bounds.minY, min(y, bounds.maxY - size.height)),
+                      width: size.width, height: size.height)
+    }
+
     public static func stackHeight(count: Int) -> CGFloat {
         154 + CGFloat(min(5, max(0, count))) * 34
     }

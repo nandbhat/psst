@@ -57,6 +57,7 @@ final class StackPanel: NSPanel {
 }
 
 private struct StackView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let stack: PasteStack
     let automatic: Bool
     let perform: (StackAction) -> Void
@@ -68,6 +69,8 @@ private struct StackView: View {
                     .font(.headline)
                 Spacer()
                 Text("\(stack.entries.count) left").monospacedDigit().foregroundStyle(.secondary)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: stack.entries.count)
                 Button { perform(.cancel) } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).help("Cancel stack (⇧⌘C)").accessibilityLabel("Cancel stack")
             }
@@ -80,7 +83,12 @@ private struct StackView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                rows
+                ScrollViewReader { proxy in
+                    rows
+                        .onChange(of: stack.entries.first?.id) { next in
+                            if let next { proxy.scrollTo(next, anchor: .top) }
+                        }
+                }
                 HStack {
                     Button { perform(.undo) } label: { Label("Undo", systemImage: "arrow.uturn.backward") }
                         .disabled(!stack.canUndo)
@@ -139,6 +147,7 @@ private struct StackView: View {
                     .accessibilityLabel("\(automatic ? "Paste" : "Copy") item \(index + 1)")
                 }
                 .padding(.vertical, 3)
+                .id(entry.id)
                 .accessibilityAction(named: automatic ? "Paste now" : "Copy now") { perform(.deliver(.row(entry.id))) }
                 .listRowBackground(index == 0 ? Color.accentColor.opacity(0.1) : Color.clear)
             }
@@ -148,6 +157,7 @@ private struct StackView: View {
             }
         }
         .listStyle(.plain)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: entries.first?.id)
         .environment(\.defaultMinListRowHeight, 30)
         .scrollContentBackground(.hidden)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))

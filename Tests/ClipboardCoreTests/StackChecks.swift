@@ -25,9 +25,13 @@ extension HistoryChecks {
         precondition(history.items == ["last", "first", "before"])
         precondition(stack.items == ["first", "first", "last"])
 
+        let firstID = stack.entries[0].id
+        let secondID = stack.entries[1].id
+        precondition(firstID != secondID)
         board.writable = false
         precondition(!stack.advance { history.preparePaste($0, target: 10) != nil })
         precondition(stack.items.count == 3 && stack.next == "first")
+        precondition(stack.entries.first?.id == firstID)
         board.writable = true
         var sent: [String] = []
         func dispatch(_ text: ClipContent) -> Bool {
@@ -39,6 +43,7 @@ extension HistoryChecks {
         }
 
         precondition(stack.advance(deliver: dispatch))
+        precondition(stack.entries.first?.id == secondID && stack.next == "first")
         precondition(!stack.collecting && stack.items.count == 2 && history.poll() == nil)
         collect("during playback")
         precondition(stack.advance(deliver: dispatch))

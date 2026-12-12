@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import ClipboardCore
 import SwiftUI
 
 @MainActor
@@ -23,7 +24,7 @@ enum DirectPaste {
 
 // Never take focus or show clipboard contents in feedback.
 final class PasteNotice: NSPanel {
-    init(message: String, anchor: NSRect) {
+    init(message: String, anchor: NSRect, besideStack: Bool = false) {
         super.init(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless],
                    backing: .buffered, defer: false)
         level = .floating
@@ -36,8 +37,14 @@ final class PasteNotice: NSPanel {
             .padding(.horizontal, 18).padding(.vertical, 12)
             .background(.regularMaterial, in: Capsule()))
         let size = host.fittingSize
-        setFrame(NSRect(x: anchor.midX - size.width / 2, y: anchor.minY + 16,
-                        width: size.width, height: size.height), display: false)
+        var rect = NSRect(x: anchor.midX - size.width / 2, y: anchor.minY + 16,
+                          width: size.width, height: size.height)
+        if besideStack, let screen = NSScreen.screens.first(where: {
+            $0.frame.contains(NSPoint(x: anchor.midX, y: anchor.midY))
+        }) ?? NSScreen.main {
+            rect = PanelLayout.noticeFrame(size: size, stack: anchor, screen: screen.visibleFrame)
+        }
+        setFrame(rect, display: false)
         contentView = host
         orderFrontRegardless()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [self] in orderOut(nil) }

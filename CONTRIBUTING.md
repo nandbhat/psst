@@ -44,6 +44,10 @@ Contributions are distributed under the [MIT license](LICENSE).
 5. Test light and dark appearances, a narrow window, a second display and a full-screen app. Check keyboard navigation, VoiceOver labels and shortcut conflicts.
 6. With a disposable macOS account, test expiry, app exclusions, relaunch, clearing and switching off local storage. Do not erase personal history for a test.
 
+### Selection and stack feedback
+
+Mark and unmark a clip, reverse a selection and move rows with ⌥↑ and ⌥↓. Verify the numbers and preview follow the order. Repeat with Reduce Motion enabled. Collect more than five entries including two identical copies, scroll to the end, then advance. Check that the new Next row comes into view and the count drops once. Move the stack to the bottom of a display and verify that manual paste reminders remain visible. Retry a failed paste and check that the old error disappears.
+
 ### Media checks
 
 Use disposable local files. Copy a screenshot to the clipboard, then copy a file and folder together in Finder. Check type filtering, ⌘Y, paging through grouped files and dragging to compatible destinations. Confirm that dragging leaves the originals in place. Move a source file and check that an attempted paste keeps the stack entry. Select a screenshot, text and a file, verify that Paste All is disabled, then step through the stack in a document that accepts all three.

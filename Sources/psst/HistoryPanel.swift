@@ -583,8 +583,9 @@ private struct HistoryStrip: View {
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel(selection.marked.ids.contains(clips[index].id)
-                                    ? "Remove from selection" : "Add to selection")
+                                .accessibilityLabel(selection.marked.position(of: clips[index].id).map {
+                                    "Remove item \($0) from selection"
+                                } ?? "Add to selection")
                                 .help("Toggle selection (Space)")
                                 .padding(8)
                             }
@@ -619,18 +620,22 @@ private struct OrderBadge: View {
     let number: Int?
 
     var body: some View {
-        if let number {
-            Text(String(number)).font(.caption.bold().monospacedDigit())
-                .contentTransition(reduceMotion ? .identity : .numericText())
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: number)
-                .foregroundStyle(.white)
-                .padding(.horizontal, 5).frame(minWidth: 22, minHeight: 22)
-                .background(Color.accentColor, in: Capsule())
-                .accessibilityLabel("Selection number \(number)")
-        } else {
-            Image(systemName: "plus.circle").font(.system(size: 19))
-                .foregroundStyle(.secondary)
+        ZStack {
+            if let number {
+                Text(String(number)).font(.caption.bold().monospacedDigit())
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 5).frame(minWidth: 22, minHeight: 22)
+                    .background(Color.accentColor, in: Capsule())
+                    .accessibilityLabel("Selection number \(number)")
+                    .transition(.scale(scale: 0.82).combined(with: .opacity))
+            } else {
+                Image(systemName: "plus.circle").font(.system(size: 19))
+                    .foregroundStyle(.secondary)
+                    .transition(.opacity)
+            }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: number)
     }
 }
 
@@ -738,6 +743,7 @@ private struct CardClicks: NSViewRepresentable {
 }
 
 private struct OrderList: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let clips: [Clip]
     @ObservedObject var selection: Selection
 
@@ -771,13 +777,14 @@ private struct OrderList: View {
                         row(id).tag(id).id(id)
                     }
                     .onMove { offsets, gap in
-                        guard let source = offsets.first, offsets.count == 1 else { return }
+                        guard let source = offsets.first, offsets.count == 1, selection.marked.ids.indices.contains(source) else { return }
                         let id = selection.marked.ids[source]
                         selection.marked.move(from: source, toGap: gap)
                         selection.focus(id, in: clips)
                     }
                 }
                 .listStyle(.plain)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: selection.marked.ids)
                 .scrollContentBackground(.hidden)
                 .onAppear { if let focused { proxy.scrollTo(focused) } }
                 .onChange(of: focused) { if let id = $0 { proxy.scrollTo(id) } }

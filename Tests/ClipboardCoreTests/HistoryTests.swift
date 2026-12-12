@@ -240,6 +240,15 @@ enum HistoryChecks {
             let expanded = PanelLayout.frame(in: screen, preview: true)
             precondition(expanded.minY == frame.minY && expanded.height == 376)
             precondition(screen.contains(expanded))
+            for x in [screen.minX, screen.maxX - 352] {
+                for y in [screen.minY, screen.maxY - 324] {
+                    let stack = CGRect(x: x, y: y, width: 352, height: 324)
+                    let notice = PanelLayout.noticeFrame(size: CGSize(width: 380, height: 44),
+                                                         stack: stack, screen: screen)
+                    precondition(screen.contains(notice) && !notice.intersects(stack))
+                    precondition(y == screen.minY ? notice.minY > stack.maxY : notice.maxY < stack.minY)
+                }
+            }
         }
         precondition(PanelLayout.next(0, by: 1, count: 0) == 0)
         precondition(PanelLayout.next(0, by: -1, count: 3) == 0)
