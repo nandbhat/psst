@@ -6,15 +6,18 @@ public struct HistorySearch {
         case all, app(String), unknown
     }
 
+    public let kind: ClipKind?
     public let query: String
     public let source: Source
     public let results: [Int]
 
-    public init(_ clips: [Clip], query: String = "", source: Source = .all) {
+    public init(_ clips: [Clip], query: String = "", source: Source = .all, kind: ClipKind? = nil) {
+        self.kind = kind
         self.query = query
         self.source = source
         results = clips.indices.filter { index in
             let clip = clips[index]
+            if let kind, clip.content.kind != kind { return false }
             switch source {
             case .all: break
             case .app(let name): guard clip.source == name else { return false }

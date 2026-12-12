@@ -41,7 +41,7 @@ struct PrivacySettings: View {
                         Text("7 days").tag(604800.0)
                         Text("30 days").tag(2592000.0)
                     }
-                    Text("Text, URLs and formatting count toward this limit. Tighter limits remove clips immediately. Oversized copies are skipped.")
+                    Text("The limit includes images, file paths, text and formatting. Tighter limits remove clips immediately. Oversized copies are skipped.")
                         .font(.callout).foregroundStyle(.secondary)
                 } header: { Text("Retention") }
 

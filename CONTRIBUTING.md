@@ -37,3 +37,7 @@ Contributions are distributed under the [MIT license](LICENSE).
 4. Drag a row, reverse the list and start a stack. Paste into a disposable form with ⌘V and Tab. Check focus, repeated values, skip, undo, cancel and the next ordinary paste.
 5. Test light and dark appearances, a narrow window, a second display and a full-screen app. Check keyboard navigation, VoiceOver labels and shortcut conflicts.
 6. With a disposable macOS account, test expiry, app exclusions, relaunch, clearing and switching off local storage. Do not erase personal history for a test.
+
+### Media checks
+
+Use disposable local files. Copy a screenshot to the clipboard, then copy a file and folder together in Finder. Check type filtering, ⌘Y, paging through grouped files and dragging to compatible destinations. Confirm that dragging leaves the originals in place. Move a source file and check that an attempted paste keeps the stack entry. Select a screenshot, text and a file, verify that Paste All is disabled, then step through the stack in a document that accepts all three.

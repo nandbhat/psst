@@ -1,6 +1,6 @@
 # psst
 
-A local-only clipboard manager for macOS. Pick text clips in the order you need, then paste them together or work through a form one field at a time. History stays in memory by default.
+A local-only clipboard manager for macOS. Arrange text, links, images and file references in the order you need. Paste compatible clips together or step through a stack one item at a time. History stays in memory by default.
 
 [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md)
 
@@ -17,22 +17,33 @@ On macOS 13 or later with Swift 5.9 or newer and Apple Command Line Tools, run
 open .build/psst.app
 ```
 
-Copy text after launch. Click the clipboard icon in the menu bar to see up to ten recent clips. Choose a preview to copy the full text again. Use ⌘V in the destination app. The menu also lets you pause capture, clear history or quit.
+Copy text after launch. Click the clipboard icon in the menu bar to see up to ten recent clips. Choose a preview to copy the original clip again. Use ⌘V in the destination app. The menu also lets you pause capture, clear history or quit.
 
 ## Clipboard panel
 
 Press ⇧⌘V or choose Open History in the menu. The panel appears at the bottom of the display under the pointer. Its cards show a snapshot of the history when opened. The app label is estimated from the frontmost app at capture time and can be wrong if you switch quickly.
 
 - Scroll horizontally, click a card or use ← and → to select.
-- Press Return to paste the selection. Double-click a card to paste that card alone.
+- Press Return to paste the selection. Double-click a card to paste that card alone. Drag a card into an app that accepts its format to copy it there.
 - Escape or ⇧⌘V dismisses the panel without copying.
 - If another app owns the shortcut, Open History remains available in the menu.
+
+## Images, screenshots and files
+
+![Image, Finder and text cards in light and dark mode](Docs/media.png)
+
+- Copy a PNG, JPEG or TIFF image, or use ⌃⇧⌘4 to capture a region to the clipboard. Saving a screenshot to disk alone does not add it to history. Image clips keep the original image bytes.
+- Copy files or folders in Finder. Each copy becomes a single card holding the local file URLs in order. A copied image file is a file reference. Moving, deleting or unmounting the original can make a reference unavailable. Deleting a card leaves the original untouched.
+- Click the eye or press **⌘Y** to inspect the focused card. Files open in an embedded macOS Quick Look view. Use the file arrows for a grouped Finder copy. Images use an in-memory preview, and text and links show their local text. Press Escape to return to the cards.
+- **All types** filters text, rich text, links, images or files and folders. Combine it with the app filter and search. File cards match names. Image cards show dimensions.
+- **Paste All** combines file-only clips into one Finder selection or text-based clips into a string. Multiple image clips and mixed media require **Start Stack**. Each stack step preserves the original format. A missing file leaves its entry in the stack for retry or Skip.
+- Dragging a card offers that clip, including every reference in a grouped file card, as a copy. The destination decides which formats it accepts.
 
 ## Rich text and links
 
 ![Sample link and rich text cards in light and dark mode](Docs/formats.png)
 
-Press **Return** to paste one clip with its original RTF, HTML or web address when available. The receiving app chooses which format it accepts. Double-click, quick paste, menu copies and individual Paste Stack items preserve those formats too. **Shift+Return** sends only the plain text. Paste All combines multiple clips as plain text with the selected separator.
+Press **Return** to paste one clip with its original RTF, HTML or web address when available. The receiving app chooses which format it accepts. Double-click, quick paste, menu copies and individual Paste Stack items preserve those formats too. **Shift+Return** sends only the plain text. Paste All combines multiple text clips as plain text with the selected separator.
 
 psst recognizes HTTP and HTTPS links and searches both the display text and the URL. Cards show text and the address when they differ. psst never renders HTML or downloads previews. A receiving app may load remote content when it accepts HTML. Shift+Return strips that markup from the outgoing clipboard without altering the saved clip.
 
@@ -68,7 +79,7 @@ For example, select company, email, then name. Press ⌥↑ to move name above e
 Start with either workflow.
 
 - **From history** — Open ⇧⌘V, mark clips and arrange them in paste order. Click Start Stack or press ⇧⌘C. Each clip stays separate regardless of the Paste All separator.
-- **From new copies** — Press ⇧⌘C with no clips marked, or choose Collect Paste Stack from the menu. Copy text in the order you need it. Repeats count separately. The first paste or Copy Next stops collection.
+- **From new copies** — Press ⇧⌘C with no clips marked, or choose Collect Paste Stack from the menu. Copy items in the order you need them. Repeats count separately. The first paste or Copy Next stops collection.
 
 The floating panel lists the remaining clips in order and highlights the next one. Wait for the first item to appear. With direct paste enabled and the shortcut available, press ⌘V or click Paste Next once per item. For example, copy a name and an email, focus the name field, then press ⌘V, Tab, ⌘V. In manual mode click Copy Next for each item, then use ordinary ⌘V in the destination. Copy Next advances immediately.
 
@@ -90,15 +101,15 @@ Automatic mode advances when psst sends the paste keystroke. An app can ignore i
 
 To enable direct paste, choose **Open Accessibility Settings for Direct Paste…** from the psst menu. In System Settings → Privacy & Security → Accessibility, add psst if needed and turn it on. Local builds are ad hoc signed, so macOS may require approval again after a rebuild.
 
-Without access, psst copies the selected text, closes the panel and shows a reminder to press ⌘V. Menu bar previews always copy only.
+Without access, psst copies the selected content, closes the panel and shows a reminder to press ⌘V. Menu bar previews always copy only.
 
-With access, psst places the selection on the system clipboard, closes the panel and sends ⌘V to the app that was in front when the panel opened. It skips the shortcut if another app is in front or the clipboard has changed. It cannot confirm which field is focused within that app or whether the app accepted the shortcut. The selected text stays on the clipboard, including the chosen separator. Using the panel preserves clip order and timestamps.
+With access, psst places the selection on the system clipboard, closes the panel and sends ⌘V to the app that was in front when the panel opened. It skips the shortcut if another app is in front or the clipboard has changed. It cannot confirm which field is focused within that app or whether the app accepted the shortcut. The selected content stays on the clipboard. Using the panel preserves clip order and timestamps.
 
 ## Privacy and retention
 
 Choose **Privacy & Retention…** in the menu bar, make changes and click **Apply**. The default is memory-only history with up to 100 distinct clips, 25 MiB of clipboard content and no automatic expiry. Preferences, including excluded app names and bundle identifiers, persist separately from clipboard contents.
 
-- Choose 10–500 clips and 1–100 MiB. The byte limit includes UTF-8 text, URL, RTF and HTML. It excludes metadata, database overhead and the separate stack. Identical words with different formats are separate clips. A single copy larger than the limit is ignored.
+- Choose 10–500 clips and 1–100 MiB. The byte limit includes UTF-8 text, URLs, RTF, HTML, image data and file references. Referenced file contents are never stored by psst. It excludes metadata, database overhead and the separate stack. Identical words with different formats are separate clips. A single copy larger than the limit is ignored.
 - Set expiration to 15 minutes, 1 hour, 1 day, 7 days or 30 days. Age starts at the latest copy. Expiration runs even while capture is paused. If psst is closed, saved clips are checked on next launch.
 - **Choose Applications…** excludes apps by bundle identifier. Applying purges their attributed clips. psst checks the frontmost app before reading text. Fast app changes and unidentifiable sources can defeat attribution. Pause capture before copying sensitive text.
 - Click the trash icon or press ⌘⌫ on a focused card to delete a clip. Delete alone removes it from the ordered selection. Deleted, excluded and expired clips also leave search, previews, the running stack and its undo snapshot. Clear History clears all clips and the stack. The macOS clipboard stays unchanged.
@@ -107,7 +118,7 @@ Choose **Privacy & Retention…** in the menu bar, make changes and click **Appl
 
 ## Limitations
 
-The app checks for changes every 400 ms, or every 100 ms while collecting a stack. Rapid copies may be missed. Only the first pasteboard item is captured. A plain text version, an HTTP(S) address or readable RTF is required. HTML alone is skipped.
+The app checks for changes every 400 ms, or every 100 ms while collecting a stack. Rapid copies may be missed. Grouped copies must consist entirely of file URLs. Other multi-item copies are skipped. HTML alone requires a plain text version, HTTP(S) address or readable RTF.
 
 psst ignores standard concealed, transient and autogenerated markers. Unmarked sensitive text can still appear in the menu. Pause before copying secrets. psst has no network or cloud features. macOS Universal Clipboard operates independently.
 

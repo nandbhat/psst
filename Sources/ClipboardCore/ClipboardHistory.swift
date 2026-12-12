@@ -8,7 +8,11 @@ public struct Clip: Identifiable, Codable {
     public let rtf: Data?
     public let html: Data?
     public let url: String?
-    public var content: ClipContent { ClipContent(text, rtf: rtf, html: html, url: url) }
+    public let image: ClipImage?
+    public let files: [URL]?
+    public var content: ClipContent {
+        ClipContent(text, rtf: rtf, html: html, url: url, image: image, files: files)
+    }
     public let source: String?
     public let bundleID: String?
     public let copiedAt: Date
@@ -89,7 +93,8 @@ public final class ClipboardHistory {
         let index = clips.firstIndex { $0.content == value }
         let previous = index.map { clips.remove(at: $0) }
         clips.insert(Clip(id: previous?.id ?? UUID(), text: value.text, rtf: value.rtf,
-                          html: value.html, url: value.url, source: source,
+                          html: value.html, url: value.url, image: value.image,
+                          files: value.files, source: source,
                           bundleID: bundleID, copiedAt: now()), at: 0)
         trim()
         persist()

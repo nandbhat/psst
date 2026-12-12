@@ -148,7 +148,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             manualOnly = true
             notice = PasteNotice(message: "Copied · Press ⌘V to paste", anchor: stackPanel.frame.offsetBy(dx: 0, dy: -74))
         }
-        if !delivered { NSSound.beep() }
+        if !delivered {
+            NSSound.beep()
+            notice?.orderOut(nil)
+            notice = PasteNotice(message: "Couldn’t paste · Item kept in stack",
+                                 anchor: stackPanel.frame.offsetBy(dx: 0, dy: -74))
+        }
         refreshStack()
     }
 

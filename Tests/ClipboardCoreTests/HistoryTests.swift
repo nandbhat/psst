@@ -25,6 +25,7 @@ enum HistoryChecks {
     static func main() throws {
         try testRetention()
         try testFormats()
+        try testMedia()
         testPanel()
         testSearch()
         testSelection()

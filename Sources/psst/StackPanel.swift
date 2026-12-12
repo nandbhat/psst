@@ -74,7 +74,7 @@ private struct StackView: View {
             if stack.next == nil {
                 VStack(spacing: 10) {
                     Image(systemName: "doc.on.clipboard").font(.largeTitle)
-                    Text("Copy text to add it to the stack.")
+                    Text("Copy something to start your stack.")
                     Text("⇧⌘C to cancel").font(.caption)
                 }
                 .foregroundStyle(.secondary)
@@ -88,13 +88,15 @@ private struct StackView: View {
                     Button("Skip") { perform(.skip) }.help("Remove the next item")
                     Spacer()
                     Button(automatic ? "Paste All" : "Copy All") { perform(.deliver(.remaining)) }
-                        .disabled(stack.entries.count < 2)
-                        .help("Combine all remaining items in order")
+                        .disabled(!stack.canCombine)
+                        .help(stack.canCombine ? "Combine all remaining items in order" : "Paste images or mixed types one at a time")
                 }
                 .controlSize(.small)
                 Divider()
                 HStack {
-                    Text(automatic ? "⌘V to paste next" : "Copy an item, then press ⌘V")
+                    Text(!stack.canCombine && stack.entries.count > 1
+                         ? (automatic ? "One at a time · ⌘V" : "Copy one at a time, then ⌘V")
+                         : (automatic ? "⌘V to paste next" : "Copy an item, then press ⌘V"))
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     Button(automatic ? "Paste Next" : "Copy Next") { perform(.deliver(.next)) }
@@ -117,6 +119,11 @@ private struct StackView: View {
                         .font(.caption.bold().monospacedDigit())
                         .foregroundStyle(index == 0 ? Color.accentColor : .secondary)
                         .frame(width: 32)
+                    if let image = entry.content.image, let cg = image.thumbnail(maxPixels: 64) {
+                        Image(decorative: cg, scale: 1).resizable().scaledToFit().frame(width: 24, height: 22)
+                    } else if entry.content.files != nil {
+                        Image(systemName: "folder").foregroundStyle(.secondary)
+                    }
                     let preview = entry.text.prefix(150).split(whereSeparator: { $0.isWhitespace })
                         .joined(separator: " ")
                     Text(verbatim: preview.isEmpty ? "(Whitespace)" : preview)

@@ -22,6 +22,9 @@ public struct PasteStack {
     public var items: [String] { entries.map(\.text) }
     public var active: Bool { collecting || !entries.isEmpty }
     public var next: String? { entries.first?.text }
+    public var canCombine: Bool {
+        entries.count > 1 && (entries.allSatisfy { $0.content.isText } || entries.allSatisfy { $0.content.files != nil })
+    }
     public var canUndo: Bool { previous != nil }
 
     public init() {}
@@ -83,9 +86,8 @@ public struct PasteStack {
             range = index..<(index + 1)
         case .remaining: range = entries.indices
         }
-        let content = range.count == 1 ? entries[range.lowerBound].content
-            : ClipContent(entries[range].map(\.text).joined(separator: separator))
-        guard deliver(content) else { return false }
+        guard let content = ClipContent.combined(entries[range].map(\.content), separator: separator),
+              deliver(content) else { return false }
         previous = entries
         collecting = false
         entries.removeSubrange(range)

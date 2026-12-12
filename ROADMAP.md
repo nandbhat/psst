@@ -28,7 +28,7 @@ Each checkbox is a separate piece of work. Checked items are implemented. Live m
 ### Next releases
 
 - [x] 11 · Support rich text and links. Preserve formatting for single pastes and offer plain text with Shift. Never fetch link previews automatically.
-- [ ] 12 · Add images and file references, local Quick Look previews, type filters and drag-out. Support mixed stacks one item at a time. Disable unsupported Paste All combinations with an explanation.
+- [x] 12 · Add images and file references, local Quick Look previews, type filters and drag-out. Support mixed stacks one item at a time. Disable unsupported Paste All combinations with an explanation.
 - [ ] 13 · Add named pinboards, favorites, renaming and editable text snippets. Show exactly what survives expiry and offer deletion including pins.
 - [ ] 14 · Add configurable shortcuts, launch at login, compact view and multi-display preferences.
 

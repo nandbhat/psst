@@ -69,8 +69,8 @@ public struct OrderedSelection {
             guard let clip = history.first(where: { $0.id == (ids.first ?? cursor) }) else { return nil }
             return plain ? clip.content.plain : clip.content
         }
-        guard let texts = orderedTexts(in: history) else { return nil }
-        return ClipContent(texts.joined(separator: separator))
+        guard let parts = orderedContent(in: history) else { return nil }
+        return ClipContent.combined(parts, separator: separator)
     }
 
     public func text(in history: [Clip], cursor: UUID, separator: String = "\n") -> String? {

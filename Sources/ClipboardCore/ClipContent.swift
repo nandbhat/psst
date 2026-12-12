@@ -6,24 +6,31 @@ public struct ClipContent: Hashable {
     public let rtf: Data?
     public let html: Data?
     public let url: String?
+    public let image: ClipImage?
+    public let files: [URL]?
 
-    public init(_ text: String, rtf: Data? = nil, html: Data? = nil, url: String? = nil) {
+    public init(_ text: String, rtf: Data? = nil, html: Data? = nil, url: String? = nil,
+                image: ClipImage? = nil, files: [URL]? = nil) {
         self.text = text
         self.rtf = rtf
         self.html = html
         self.url = url
+        self.image = image
+        self.files = files
     }
 
     public var isRich: Bool { rtf != nil || html != nil }
     public var byteCount: Int {
-        text.utf8.count + (rtf?.count ?? 0) + (html?.count ?? 0) + (url?.utf8.count ?? 0)
+        let metadata = files?.reduce(0) { $0 + $1.absoluteString.utf8.count } ?? 0
+        let rich = (rtf?.count ?? 0) + (html?.count ?? 0) + (url?.utf8.count ?? 0)
+        return text.utf8.count + rich + metadata + (image?.data.count ?? 0)
     }
 
-    public var plain: ClipContent { ClipContent(text) }
+    public var plain: ClipContent { isText ? ClipContent(text) : self }
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.text.utf8.elementsEqual(rhs.text.utf8) && lhs.rtf == rhs.rtf &&
-        lhs.html == rhs.html && lhs.url == rhs.url
+        lhs.html == rhs.html && lhs.url == rhs.url && lhs.image == rhs.image && lhs.files == rhs.files
     }
 
     private static func webAddress(_ value: String?) -> String? {
@@ -67,27 +74,38 @@ extension NSPasteboard: TextClipboard {
 
     public func readContent(limit: Int) -> ClipContent? {
         guard let entries = pasteboardItems,
-              entries.allSatisfy({ Self.ignoredTypes.isDisjoint(with: $0.types) }),
-              let first = entries.first else { return nil }
-        return ClipContent.read(from: first, limit: limit)
+              entries.allSatisfy({ Self.ignoredTypes.isDisjoint(with: $0.types) }) else { return nil }
+        return ClipContent.readItems(entries, limit: limit)
     }
 
     public func writeContent(_ content: ClipContent) -> Bool {
-        guard let item = content.pasteboardItem() else { return false }
+        guard content.filesAvailable, let items = content.pasteboardItems() else { return false }
         clearContents()
-        return writeObjects([item])
+        return writeObjects(items)
     }
 }
 
 extension ClipContent {
     public static func read(from item: NSPasteboardItem, limit: Int) -> ClipContent? {
+        if item.types.contains(.fileURL) { return readItems([item], limit: limit) }
+        for format in ClipImage.Format.allCases {
+            let type = NSPasteboard.PasteboardType(format.rawValue)
+            guard item.types.contains(type), let data = item.data(forType: type),
+                  let image = ClipImage(data, limit: limit) else { continue }
+            let value = ClipContent("Image · \(image.width) × \(image.height)", image: image)
+            if value.byteCount <= limit { return value }
+        }
         return ClipContent.capture(text: item.string(forType: .string), rtf: item.data(forType: .rtf),
                                    html: item.data(forType: .html), url: item.string(forType: .URL),
                                    limit: limit)
     }
 
     public func pasteboardItem() -> NSPasteboardItem? {
+        guard files == nil else { return nil }
         let item = NSPasteboardItem()
+        if let image {
+            return item.setData(image.data, forType: .init(image.format.rawValue)) ? item : nil
+        }
         if let data = self.rtf, !item.setData(data, forType: .rtf) { return nil }
         if let data = self.html, !item.setData(data, forType: .html) { return nil }
         if let url = self.url, !item.setString(url, forType: .URL) { return nil }
