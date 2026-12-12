@@ -55,6 +55,7 @@ enum HistoryChecks {
         testPaste()
         testStack()
         testStackControls()
+        testOrderedForm()
         testHistory()
         testIdlePolling()
         testCaptureSchedule()
