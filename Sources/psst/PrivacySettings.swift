@@ -23,7 +23,7 @@ struct PrivacySettings: View {
                 } header: { Text("Storage") }
 
                 Section {
-                    Picker("Keep up to", selection: $draft.policy.maxItems) {
+                    Picker("Unpinned history", selection: $draft.policy.maxItems) {
                         ForEach([10, 25, 50, 100, 250, 500], id: \.self) { count in
                             Text("\(count) clips").tag(count)
                         }
@@ -33,7 +33,7 @@ struct PrivacySettings: View {
                             Text("\(size) MiB").tag(size * 1024 * 1024)
                         }
                     }
-                    Picker("Expire after", selection: $draft.policy.lifetime) {
+                    Picker("Expire unpinned clips after", selection: $draft.policy.lifetime) {
                         Text("Never").tag(0.0)
                         Text("15 minutes").tag(900.0)
                         Text("1 hour").tag(3600.0)
@@ -41,7 +41,7 @@ struct PrivacySettings: View {
                         Text("7 days").tag(604800.0)
                         Text("30 days").tag(2592000.0)
                     }
-                    Text("The limit includes images, file paths, text and formatting. Tighter limits remove clips immediately. Oversized copies are skipped.")
+                    Text("Favorites, snippets and pinboard clips survive expiry and ordinary clearing. They count toward the size limit. App exclusions still remove them. All clips disappear on quit unless local storage is on.")
                         .font(.callout).foregroundStyle(.secondary)
                 } header: { Text("Retention") }
 

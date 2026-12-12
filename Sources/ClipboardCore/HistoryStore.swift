@@ -13,7 +13,17 @@ public struct HistoryPolicy: Codable, Equatable {
 /// An opt-in local store. Only changed rows are encoded on each capture.
 struct HistoryStore {
     let file: URL
-    private var saved: [UUID: Date] = [:]
+    private struct Stamp: Equatable {
+        let copiedAt: Date
+        let revision: UUID?
+        init(_ clip: Clip) {
+            copiedAt = clip.copiedAt
+            revision = clip.revision
+        }
+    }
+
+    private var saved: [UUID: Stamp] = [:]
+    private(set) var boards: [String] = []
     private enum Failure: Error { case database, corruptRow }
 
     private func transaction<T>(_ body: (OpaquePointer) throws -> T) throws -> T {
@@ -33,6 +43,7 @@ struct HistoryStore {
         PRAGMA secure_delete=ON;
         PRAGMA journal_mode=DELETE;
         CREATE TABLE IF NOT EXISTS clips (id TEXT UNIQUE, payload BLOB NOT NULL);
+        CREATE TABLE IF NOT EXISTS pinboards (name TEXT PRIMARY KEY);
         BEGIN IMMEDIATE;
         """
         guard sqlite3_exec(db, setup, nil, nil, nil) == SQLITE_OK else { throw Failure.database }
@@ -44,7 +55,19 @@ struct HistoryStore {
     init(file: URL) { self.file = file }
 
     mutating func load() throws -> [Clip] {
+        var names: [String] = []
         let clips: [Clip] = try transaction { db in
+            var boardQuery: OpaquePointer?
+            defer { sqlite3_finalize(boardQuery) }
+            guard sqlite3_prepare_v2(db, "SELECT name FROM pinboards ORDER BY name", -1, &boardQuery, nil) == SQLITE_OK
+            else { throw Failure.database }
+            var step = sqlite3_step(boardQuery)
+            while step == SQLITE_ROW {
+                guard let value = sqlite3_column_text(boardQuery, 0) else { throw Failure.corruptRow }
+                names.append(String(cString: value))
+                step = sqlite3_step(boardQuery)
+            }
+            guard step == SQLITE_DONE else { throw Failure.database }
             var statement: OpaquePointer?
             defer { sqlite3_finalize(statement) }
             guard sqlite3_prepare_v2(db, "SELECT payload FROM clips ORDER BY rowid DESC",
@@ -61,16 +84,27 @@ struct HistoryStore {
                 }
             }
         }
-        saved = Dictionary(clips.map { ($0.id, $0.copiedAt) }, uniquingKeysWith: { first, _ in first })
-        return clips
+        boards = names
+        saved = Dictionary(clips.map { ($0.id, Stamp($0)) }, uniquingKeysWith: { first, _ in first })
+        return clips.sorted { $0.copiedAt > $1.copiedAt }
     }
 
-    mutating func save(_ clips: [Clip]) throws {
-        let current = Dictionary(uniqueKeysWithValues: clips.map { ($0.id, $0.copiedAt) })
+    mutating func save(_ clips: [Clip], boards names: [String]) throws {
+        let current = Dictionary(uniqueKeysWithValues: clips.map { ($0.id, Stamp($0)) })
         let removed = saved.keys.filter { current[$0] == nil }
-        let changed = clips.reversed().filter { saved[$0.id] != $0.copiedAt }
-        guard !removed.isEmpty || !changed.isEmpty else { return }
+        let changed = clips.reversed().filter { saved[$0.id] != Stamp($0) }
+        guard !removed.isEmpty || !changed.isEmpty || names != boards else { return }
         try transaction { db in
+            if names != boards {
+                guard sqlite3_exec(db, "DELETE FROM pinboards", nil, nil, nil) == SQLITE_OK else { throw Failure.database }
+                for name in names {
+                    var statement: OpaquePointer?
+                    defer { sqlite3_finalize(statement) }
+                    guard sqlite3_prepare_v2(db, "INSERT INTO pinboards VALUES (?)", -1, &statement, nil) == SQLITE_OK,
+                          sqlite3_bind_text(statement, 1, name, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)) == SQLITE_OK,
+                          sqlite3_step(statement) == SQLITE_DONE else { throw Failure.database }
+                }
+            }
             for id in removed {
                 // UUID strings are generated locally and contain only hex digits and hyphens.
                 let sql = "DELETE FROM clips WHERE id = '\(id.uuidString)'"
@@ -91,6 +125,7 @@ struct HistoryStore {
             }
         }
         saved = current
+        boards = names
     }
 
     mutating func erase() throws {
@@ -103,5 +138,6 @@ struct HistoryStore {
             try fm.removeItem(atPath: path)
         }
         saved.removeAll()
+        boards.removeAll()
     }
 }

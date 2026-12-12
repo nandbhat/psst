@@ -26,6 +26,7 @@ enum HistoryChecks {
         try testRetention()
         try testFormats()
         try testMedia()
+        try testLibrary()
         testPanel()
         testSearch()
         testSelection()

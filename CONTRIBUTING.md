@@ -41,3 +41,7 @@ Contributions are distributed under the [MIT license](LICENSE).
 ### Media checks
 
 Use disposable local files. Copy a screenshot to the clipboard, then copy a file and folder together in Finder. Check type filtering, ⌘Y, paging through grouped files and dragging to compatible destinations. Confirm that dragging leaves the originals in place. Move a source file and check that an attempted paste keeps the stack entry. Select a screenshot, text and a file, verify that Paste All is disabled, then step through the stack in a document that accepts all three.
+
+### Library checks
+
+Use synthetic clips. Pin a clip on two boards and mark it as a favorite. Rename it, filter by its label, move between boards and verify that Return pastes the unchanged text. Save a multiline snippet, edit it and check that Escape discards a draft. Test both memory-only and opt-in storage, including empty boards after relaunch. In a disposable account verify that clearing unpinned history preserves saved items, and that clearing including pins removes everything.

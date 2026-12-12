@@ -33,6 +33,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.status.menu?.removeAllItems()
             self.refreshStack()
         }
+        panel.history = history
+        panel.onEdit = { [weak self] original in
+            self?.stack.purge([original])
+            self?.refreshStack()
+        }
         panel.onDelete = { [weak self] id in self?.history.delete(id) }
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -66,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleStack() {
+        guard !panel.isEditing else { NSSound.beep(); return }
         if stack.active {
             cancelStack()
             return
@@ -232,7 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             _ = add("Recent clips · Click to copy")
             for clip in history.clips.prefix(10) {
-                let text = clip.text
+                let text = clip.details.title ?? clip.text
                 let prefix = text.prefix(72)
                 let line = prefix.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
                 let preview = line.isEmpty ? "(Whitespace)" : line
@@ -241,7 +247,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         menu.addItem(.separator())
-        add("Clear History", #selector(clear)).isEnabled = !history.clips.isEmpty || stack.active || stack.canUndo || history.storageFailed
+        let hasSaved = history.clips.contains(where: \.pinned) || !history.boards.isEmpty
+        add(hasSaved ? "Clear Unpinned History" : "Clear History", #selector(clear))
+            .isEnabled = history.clips.contains { !$0.pinned } || stack.active || stack.canUndo || history.storageFailed
+        if hasSaved {
+            _ = add("Clear History Including Pins…", #selector(clearAll))
+        }
         _ = add("Quit psst", #selector(quit), key: "q")
     }
 
@@ -253,6 +264,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let view = PrivacySettings(draft: SettingsDraft(history.policy), apply: { [weak self] settings in
             guard let self else { return }
+            let required = self.history.clips.reduce(0) { bytes, clip in
+                guard clip.pinned, clip.bundleID.flatMap({ settings.excludedApps[$0] }) == nil else { return bytes }
+                return bytes + clip.content.byteCount
+            }
+            guard settings.maxBytes >= required else {
+                let alert = NSAlert()
+                alert.messageText = "Pinned clips exceed this size limit"
+                alert.informativeText = "Choose a higher limit or remove pins before applying."
+                alert.runModal()
+                return
+            }
             self.history.configure(settings)
             if let data = try? JSONEncoder().encode(settings) {
                 UserDefaults.standard.set(data, forKey: self.policyKey)
@@ -295,6 +317,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if stack.collecting { cancelStack() }
         history.togglePause()
         updateIcon()
+    }
+
+    @objc private func clearAll() {
+        let alert = NSAlert()
+        alert.messageText = "Delete all history, favorites, pinboards and snippets?"
+        alert.informativeText = "This also clears the stack and the saved database. Original files and the system clipboard are unchanged."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Delete Everything").hasDestructiveAction = true
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        panel.dismiss()
+        cancelStack()
+        history.clear(includingPins: true)
+        status.menu?.removeAllItems()
     }
 
     @objc private func clear() {

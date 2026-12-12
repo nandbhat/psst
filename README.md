@@ -28,6 +28,18 @@ Press ⇧⌘V or choose Open History in the menu. The panel appears at the botto
 - Escape or ⇧⌘V dismisses the panel without copying.
 - If another app owns the shortcut, Open History remains available in the menu.
 
+## Pinboards, favorites and snippets
+
+![Sample library cards with a saved sign-off, a favorite email and a named company clip](Docs/library.png)
+
+Use the **History** menu in the clipboard panel to open Favorites, Snippets or a named board. Search matches clip names and contents in the current view. Ordered selections stay intact when you switch views.
+
+- Open a card’s **…** menu to rename it, add it to Favorites or toggle its membership in one or more pinboards. ⌘D toggles the focused favorite. Renaming changes the label only. Leave the name empty to reset it.
+- Choose **New Pinboard** in the History menu or **Pin to New Board** on a card. Open a board to rename or delete it. Deleting a board removes its memberships. Clips that lose their last pin immediately become subject to normal history limits and expiry.
+- Press **⌘N** in the panel for a new plain-text snippet. Use the card menu to save a separate snippet from a text clip or edit an existing snippet. Press **⌘Return** to save or Escape to cancel. A saved copy is independent of the original, including when you later exclude its source app.
+- Favorites, snippets and clips on any board are pinned. Renaming alone does not pin a clip. **Clear Unpinned History** leaves pins and board names intact. **Clear History Including Pins** asks for confirmation before removing everything, including empty boards and stack undo.
+- **Memory-only mode applies to pins too.** Enable Save history on this Mac under Privacy & Retention to keep them after quit. Pinning never turns on disk storage automatically.
+
 ## Images, screenshots and files
 
 ![Image, Finder and text cards in light and dark mode](Docs/media.png)
@@ -107,12 +119,12 @@ With access, psst places the selection on the system clipboard, closes the panel
 
 ## Privacy and retention
 
-Choose **Privacy & Retention…** in the menu bar, make changes and click **Apply**. The default is memory-only history with up to 100 distinct clips, 25 MiB of clipboard content and no automatic expiry. Preferences, including excluded app names and bundle identifiers, persist separately from clipboard contents.
+Choose **Privacy & Retention…** in the menu bar, make changes and click **Apply**. The default is memory-only history with up to 100 unpinned clips, 25 MiB of clipboard content and no automatic expiry. Preferences, including excluded app names and bundle identifiers, persist separately from clipboard contents.
 
-- Choose 10–500 clips and 1–100 MiB. The byte limit includes UTF-8 text, URLs, RTF, HTML, image data and file references. Referenced file contents are never stored by psst. It excludes metadata, database overhead and the separate stack. Identical words with different formats are separate clips. A single copy larger than the limit is ignored.
-- Set expiration to 15 minutes, 1 hour, 1 day, 7 days or 30 days. Age starts at the latest copy. Expiration runs even while capture is paused. If psst is closed, saved clips are checked on next launch.
+- Choose 10–500 unpinned clips and 1–100 MiB. Pinned clips count toward the shared byte limit. If they fill it, psst skips new copies until space is available. The byte limit includes UTF-8 text, URLs, RTF, HTML, image data and file references. Referenced file contents are never stored by psst. It excludes metadata, database overhead and the separate stack. Identical words with different formats are separate clips. A single copy larger than the limit is ignored.
+- For unpinned clips, set expiration to 15 minutes, 1 hour, 1 day, 7 days or 30 days. Age starts at the latest copy. Expiration runs even while capture is paused. If psst is closed, saved clips are checked on next launch.
 - **Choose Applications…** excludes apps by bundle identifier. Applying purges their attributed clips. psst checks the frontmost app before reading text. Fast app changes and unidentifiable sources can defeat attribution. Pause capture before copying sensitive text.
-- Click the trash icon or press ⌘⌫ on a focused card to delete a clip. Delete alone removes it from the ordered selection. Deleted, excluded and expired clips also leave search, previews, the running stack and its undo snapshot. Clear History clears all clips and the stack. The macOS clipboard stays unchanged.
+- Choose Delete from History in the … menu or press ⌘⌫ on a focused card to delete a clip, including its pins. Delete alone removes it from the ordered selection. Deleted, excluded and expired clips also leave search, previews, the running stack and its undo snapshot. Both history clearing actions also clear the stack. The macOS clipboard stays unchanged.
 
 **Save history on this Mac** is optional. Enabling it saves current and future clips to `~/Library/Application Support/psst/history.sqlite`. The file is readable and writable by the owner and is **not encrypted by psst**. Backups and other software running under your account may access the file. Switching the setting off and applying removes the database while keeping current clips in memory. If a storage error appears, disk history may be stale. Check folder access before retrying. Removing the database does not erase backup copies.
 
@@ -124,4 +136,4 @@ psst ignores standard concealed, transient and autogenerated markers. Unmarked s
 
 ## Checks
 
-Run `swift run HistoryChecks` for format round trips, simulated paste delivery, stack controls, search and retention checks. Storage checks use a temporary database in `.build` and synthetic text. Run `swift run HistoryChecks --integration` in a graphical macOS session with pasteboard access to also check a private pasteboard. Neither uses the system clipboard.
+Run `swift run HistoryChecks` for format round trips, simulated paste delivery, stack controls, library changes, search and retention checks. Storage checks use a temporary database in `.build` and synthetic text. Run `swift run HistoryChecks --integration` in a graphical macOS session with pasteboard access to also check a private pasteboard. Neither uses the system clipboard.

@@ -5,6 +5,7 @@ import SwiftUI
 
 @MainActor
 private final class Selection: ObservableObject {
+    @Published var draft: LibraryDraft?
     @Published var inspecting = false
     @Published var fileIndex = 0
     @Published var stackActive = false
@@ -12,9 +13,9 @@ private final class Selection: ObservableObject {
     @Published var search = HistorySearch([])
     weak var field: NSSearchField?
 
-    func filter(_ clips: [Clip], query: String, source: HistorySearch.Source, kind: ClipKind? = nil) {
+    func filter(_ clips: [Clip], query: String, source: HistorySearch.Source, kind: ClipKind? = nil, scope: LibraryScope? = nil) {
         inspecting = false
-        search = HistorySearch(clips, query: query, source: source, kind: kind)
+        search = HistorySearch(clips, query: query, source: source, kind: kind, scope: scope ?? search.scope)
         index = search.results.first ?? 0
     }
 
@@ -80,31 +81,97 @@ final class HistoryPanel: NSPanel {
     private var clips: [Clip] = []
     private var feedback: PasteNotice?
     private var onPaste: ((ClipContent) -> Bool)?
+    weak var history: ClipboardHistory?
+    var onEdit: ((Clip) -> Void)?
+    var isEditing: Bool { selection.draft != nil }
     var onDelete: ((UUID) -> Void)?
 
     // Rebuild the snapshot and its indices together so a filtered row can never
     // point to the next clip after a removal.
     func purge(_ removed: [Clip]) {
         let ids = Set(removed.map(\.id))
-        guard clips.contains(where: { ids.contains($0.id) }),
-              let host = contentView as? NSHostingView<HistoryStrip> else { return }
+        guard clips.contains(where: { ids.contains($0.id) }) else { return }
+        reload(clips.filter { !ids.contains($0.id) }, preservingDraft: true)
+    }
+
+    private func reload(_ snapshot: [Clip], scope: LibraryScope? = nil, focus: UUID? = nil,
+                        preservingDraft: Bool = false) {
+        guard let host = contentView as? NSHostingView<HistoryStrip> else { return }
         let old = selection
-        let focused = clips[old.index].id
-        clips.removeAll { ids.contains($0.id) }
+        let focused = clips.indices.contains(old.index) ? clips[old.index].id : nil
+        clips = snapshot
         let updated = Selection()
+        let remaining = Set(snapshot.map(\.id))
+        if preservingDraft, let draft = old.draft {
+            if let source = draft.sourceID, !remaining.contains(source) {
+                feedback = PasteNotice(message: "The original clip expired or was removed", anchor: frame)
+            } else {
+                updated.draft = draft
+            }
+        }
         updated.marked = old.marked
-        for id in ids { updated.marked.remove(id) }
+        for id in old.marked.ids where !remaining.contains(id) { updated.marked.remove(id) }
         updated.stackActive = old.stackActive
         updated.separator = old.separator
         updated.custom = old.custom
-        updated.filter(clips, query: old.search.query, source: old.search.source, kind: old.search.kind)
-        updated.focus(focused, in: clips)
+        if let scope {
+            updated.filter(clips, query: "", source: .all, scope: scope)
+        } else {
+            updated.filter(clips, query: old.search.query, source: old.search.source,
+                           kind: old.search.kind, scope: old.search.scope)
+        }
+        if let id = focus ?? focused, updated.search.results.contains(where: { clips[$0].id == id }) {
+            updated.focus(id, in: clips)
+        }
         selection = updated
         var view = host.rootView
         view.clips = clips
+        view.boards = history?.boards ?? []
         view.selection = updated
         host.rootView = view
-        view.resize(updated.marked.ids.count > 1, false)
+        view.resize(updated.marked.ids.count > 1, updated.draft != nil)
+    }
+
+    private func organize(_ action: LibraryAction) {
+        guard let history else { return }
+        var scope: LibraryScope?
+        var focus: UUID?
+        do {
+            switch action {
+            case .edit(let draft):
+                selection.inspecting = false
+                selection.draft = draft
+                return
+            case .cancel:
+                selection.draft = nil
+                return
+            case .favorite(let clip):
+                try history.organize(clip.id, favorite: !clip.details.favorite)
+            case .membership(let id, let board):
+                try history.organize(id, toggleBoard: board)
+            case .save(let draft):
+                let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                switch draft.mode {
+                case .board(let old, let id):
+                    try history.setBoard(old, name: name)
+                    if let id { try history.organize(id, toggleBoard: name) }
+                    scope = .board(name)
+                case .deleteBoard(let name):
+                    history.deleteBoard(name)
+                    scope = .history
+                case .rename(let id):
+                    try history.organize(id, title: name)
+                case .snippet(let id, let board):
+                    let original = history.clips.first { $0.id == id }
+                    focus = try history.saveSnippet(id: id, title: name, text: draft.text, board: board)
+                    if let original, original.text != draft.text { onEdit?(original) }
+                    scope = board.map(LibraryScope.board) ?? .snippets
+                }
+            }
+            reload(history.clips, scope: scope, focus: focus)
+        } catch {
+            selection.draft?.error = (error as? LibraryError)?.rawValue ?? error.localizedDescription
+        }
     }
 
     var onDismiss: (() -> Void)?
@@ -134,13 +201,17 @@ final class HistoryPanel: NSPanel {
                 ?? NSScreen.main else { return }
         self.clips = clips
         self.onPaste = onPaste
+        selection = Selection()
         selection.filter(clips, query: "", source: .all)
         selection.marked = OrderedSelection()
         selection.separator = .newline
         selection.custom = ""
         let frame = PanelLayout.frame(in: screen.visibleFrame)
         setFrame(frame, display: false)
-        let view = HistoryStrip(clips: clips, paused: paused, selection: selection,
+        let view = HistoryStrip(clips: clips, boards: history?.boards ?? [],
+                                persistent: history?.policy.persistent ?? false,
+                                organize: { [weak self] action in self?.organize(action) },
+                                paused: paused, selection: selection,
                                 canPaste: canPaste, paste: { [weak self] in self?.pasteSelected() },
                                 delete: { [weak self] id in self?.onDelete?(id) },
                                 startStack: startStack, close: { [weak self] in self?.dismiss() },
@@ -161,6 +232,7 @@ final class HistoryPanel: NSPanel {
         orderOut(nil)
         contentView = nil
         clips.removeAll()
+        selection.draft = nil
         selection.field = nil
         selection.search = HistorySearch([])
         selection.custom = ""
@@ -191,6 +263,29 @@ final class HistoryPanel: NSPanel {
         guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
               (firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
         let key = Int(event.keyCode)
+        if let draft = selection.draft {
+            if key == kVK_Return { organize(.save(draft)); return true }
+            guard let editor = firstResponder as? NSTextView else { return false }
+            switch key {
+            case kVK_ANSI_A: editor.selectAll(nil)
+            case kVK_ANSI_X: editor.cut(nil)
+            case kVK_ANSI_C: editor.copy(nil)
+            case kVK_ANSI_V: editor.pasteAsPlainText(nil)
+            case kVK_ANSI_Z: editor.undoManager?.undo()
+            default: return false
+            }
+            return true
+        }
+        if key == kVK_ANSI_N {
+            let board: String?
+            if case .board(let name) = selection.search.scope { board = name } else { board = nil }
+            organize(.edit(LibraryDraft(.snippet(nil, board))))
+            return true
+        }
+        if key == kVK_ANSI_D, selection.search.results.contains(selection.index) {
+            organize(.favorite(clips[selection.index]))
+            return true
+        }
         if key == kVK_Delete || key == kVK_ForwardDelete {
             guard !(firstResponder is NSTextView) else { return false }
             if !event.isARepeat, selection.search.results.contains(selection.index) {
@@ -233,6 +328,10 @@ final class HistoryPanel: NSPanel {
 
             if handleShortcut(event) { return }
 
+            if isEditing {
+                if key == kVK_Escape { organize(.cancel) } else { super.sendEvent(event) }
+                return
+            }
             if let editor, editor.isFieldEditor {
                 if selection.field?.currentEditor() === editor {
                     switch key {
@@ -288,6 +387,9 @@ final class HistoryPanel: NSPanel {
 
 private struct HistoryStrip: View {
     var clips: [Clip]
+    var boards: [String]
+    let persistent: Bool
+    let organize: (LibraryAction) -> Void
     let paused: Bool
     @ObservedObject var selection: Selection
     let canPaste: Bool
@@ -302,10 +404,10 @@ private struct HistoryStrip: View {
             if paused {
                 Label("Paused", systemImage: "pause.circle.fill")
                     .foregroundStyle(.secondary)
-            } else {
-                Text("psst").font(.system(size: 19, weight: .bold, design: .rounded))
-                    .accessibilityLabel("psst clipboard history")
             }
+            LibraryPicker(boards: boards, scope: selection.search.scope, choose: { scope in
+                selection.filter(clips, query: "", source: .all, scope: scope)
+            }, perform: organize)
             SearchBox(clips: clips, selection: selection)
                 .frame(minWidth: 100, idealWidth: 230, maxWidth: 300)
             sourcePicker
@@ -360,43 +462,57 @@ private struct HistoryStrip: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            if selection.inspecting, clips.indices.contains(selection.index) {
-                ClipInspector(clip: clips[selection.index], fileIndex: $selection.fileIndex)
+            if let draft = selection.draft {
+                LibraryEditor(draft: draft, persistent: persistent, perform: organize)
             } else {
-                if selection.marked.ids.count > 1 {
-                    PastePreview(selection: selection, clips: clips, canPaste: canPaste, paste: paste)
-                        .frame(height: 124)
-                }
-                if clips.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: paused ? "pause.circle" : "doc.on.clipboard").font(.largeTitle)
-                        Text(paused ? "Resume capture in the psst menu" : "Copy text to see it here")
-                    }.foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    HStack(spacing: 0) {
-                        if selection.search.results.isEmpty {
-                            VStack(spacing: 8) {
-                                Label("No matching clips", systemImage: "magnifyingglass")
-                                Button("Clear filters") { selection.filter(clips, query: "", source: .all) }
-                            }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        } else {
-                            cards
-                        }
-                        if !selection.marked.ids.isEmpty {
-                            Divider()
-                            OrderList(clips: clips, selection: selection)
-                                .frame(width: 300)
-                        }
-                    }
-                    .padding(.bottom, 12)
-                }
+                header
+                panelBody
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
-        .onChange(of: selection.marked.ids.count > 1) { resize($0, selection.inspecting) }
-        .onChange(of: selection.inspecting) { resize(selection.marked.ids.count > 1, $0) }
+        .onChange(of: selection.marked.ids.count > 1) { resize($0, selection.inspecting || selection.draft != nil) }
+        .onChange(of: selection.inspecting || selection.draft != nil) { resize(selection.marked.ids.count > 1, $0) }
+    }
+
+    @ViewBuilder private var panelBody: some View {
+        if selection.inspecting, clips.indices.contains(selection.index) {
+            ClipInspector(clip: clips[selection.index], fileIndex: $selection.fileIndex)
+        } else {
+            if selection.marked.ids.count > 1 {
+                PastePreview(selection: selection, clips: clips, canPaste: canPaste, paste: paste)
+                    .frame(height: 124)
+            }
+            if clips.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: paused ? "pause.circle" : "doc.on.clipboard").font(.largeTitle)
+                    Text(paused ? "Resume capture in the psst menu" : "Copy something to get started")
+                    Button("New Snippet…") { organize(.edit(LibraryDraft(.snippet(nil, nil)))) }
+                }.foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(spacing: 0) {
+                    if selection.search.results.isEmpty {
+                        VStack(spacing: 8) {
+                            if selection.search.query.isEmpty && selection.search.source == .all && selection.search.kind == nil {
+                                Text("No clips in \(selection.search.scope.title)")
+                                Button("Browse History") { selection.filter(clips, query: "", source: .all, scope: .history) }
+                            } else {
+                                Label("No matching clips", systemImage: "magnifyingglass")
+                                Button("Clear filters") { selection.filter(clips, query: "", source: .all) }
+                            }
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        cards
+                    }
+                    if !selection.marked.ids.isEmpty {
+                        Divider()
+                        OrderList(clips: clips, selection: selection)
+                            .frame(width: 300)
+                    }
+                }
+                .padding(.bottom, 12)
+            }
+        }
     }
 
     private var sourcePicker: some View {
@@ -448,13 +564,9 @@ private struct HistoryStrip: View {
                                 .padding(8)
                             }
                             .overlay(alignment: .bottomTrailing) {
-                                Button { delete(clips[index].id) } label: {
-                                    Image(systemName: "trash")
-                                }
-                                .buttonStyle(.borderless)
-                                .help("Delete from history (⌘⌫)")
-                                .accessibilityLabel("Delete from history")
-                                .padding(14)
+                                ClipMenu(clip: clips[index], boards: boards, perform: organize) {
+                                    delete(clips[index].id)
+                                }.padding(12)
                             }
                             .accessibilityAction(named: "Toggle selection") {
                                 selection.click(index, in: clips, flags: .command)
@@ -525,7 +637,12 @@ private struct ClipCard: View {
                     Image(systemName: "doc.text.fill").frame(width: 22, height: 22)
                         .foregroundStyle(Color.accentColor)
                 }
-                Text(clip.source ?? "Unknown app").font(.headline).lineLimit(1)
+                if clip.pinned {
+                    Image(systemName: clip.details.favorite ? "star.fill" : "pin.fill")
+                        .foregroundStyle(clip.details.favorite ? Color.orange : Color.accentColor)
+                        .accessibilityLabel(clip.details.favorite ? "Favorite" : "Pinned")
+                }
+                Text(verbatim: clip.details.title ?? clip.source ?? "Unknown app").font(.headline).lineLimit(1)
                 Spacer(minLength: 0)
             }.padding(.trailing, 36)
             if let url = clip.url, url != clip.text {
@@ -650,7 +767,7 @@ private struct OrderList: View {
     private func row(_ id: UUID) -> some View {
         if let clip = clips.first(where: { $0.id == id }),
            let number = selection.marked.position(of: id) {
-            let preview = clip.text.prefix(120).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            let preview = (clip.details.title ?? clip.text).prefix(120).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
             HStack(spacing: 7) {
                 Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
                 OrderBadge(number: number)
