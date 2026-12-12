@@ -5,12 +5,16 @@ import ClipboardCore
 final class MemoryClipboard: TextClipboard {
     var changeCount = 0
     var writable = true
-    var text: String? { didSet { changeCount += 1 } }
+    var content: ClipContent? { didSet { changeCount += 1 } }
+    var text: String? {
+        get { content?.text }
+        set { content = newValue.map { ClipContent($0) } }
+    }
     var readCount = 0
-    func readText() -> String? { readCount += 1; return text }
-    func writeText(_ value: String) -> Bool {
+    func readContent(limit: Int) -> ClipContent? { readCount += 1; return content }
+    func writeContent(_ value: ClipContent) -> Bool {
         guard writable else { return false }
-        text = value
+        content = value
         return true
     }
 }
@@ -20,6 +24,7 @@ final class MemoryClipboard: TextClipboard {
 enum HistoryChecks {
     static func main() throws {
         try testRetention()
+        try testFormats()
         testPanel()
         testSearch()
         testSelection()
@@ -29,7 +34,7 @@ enum HistoryChecks {
         testStack()
         testStackControls()
         testHistory()
-        if CommandLine.arguments.contains("--integration") { testExcludedCopies() }
+        if CommandLine.arguments.contains("--integration") { testExcludedCopies(); testFormatPasteboard() }
         print("History checks passed")
     }
 

@@ -20,7 +20,8 @@ public struct HistorySearch {
             case .app(let name): guard clip.source == name else { return false }
             case .unknown: guard clip.source == nil else { return false }
             }
-            return query.isEmpty || clip.text.localizedStandardContains(query)
+            return query.isEmpty || clip.text.localizedStandardContains(query) ||
+                clip.url?.localizedStandardContains(query) == true
         }
     }
 

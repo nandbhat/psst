@@ -30,10 +30,10 @@ extension HistoryChecks {
         precondition(stack.items.count == 3 && stack.next == "first")
         board.writable = true
         var sent: [String] = []
-        func dispatch(_ text: String) -> Bool {
+        func dispatch(_ text: ClipContent) -> Bool {
             guard let pending = history.preparePaste(text, target: 10) else { return false }
             return pending.finish(frontmost: 10, allowed: true) { _ in
-                sent.append(text)
+                sent.append(text.text)
                 return true
             } == .sent
         }
@@ -86,8 +86,8 @@ extension HistoryChecks {
         precondition(stack.entries.map(\.id) == ids)
 
         var output: [String] = []
-        func deliver(_ text: String) -> Bool {
-            output.append(text)
+        func deliver(_ text: ClipContent) -> Bool {
+            output.append(text.text)
             return true
         }
         precondition(stack.advance(.row(ids[2]), deliver: deliver))

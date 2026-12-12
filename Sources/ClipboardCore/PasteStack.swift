@@ -4,7 +4,8 @@ import Foundation
 public struct PasteStack {
     public struct Entry: Identifiable {
         public let id = UUID()
-        public let text: String
+        public let content: ClipContent
+        public var text: String { content.text }
     }
 
     public enum Delivery {
@@ -26,15 +27,23 @@ public struct PasteStack {
     public init() {}
 
     public mutating func start(_ selection: [String], separator: String = "\n") {
-        entries = selection.map { Entry(text: $0) }
+        start(contents: selection.map { ClipContent($0) }, separator: separator)
+    }
+
+    public mutating func start(contents selection: [ClipContent], separator: String = "\n") {
+        entries = selection.map { Entry(content: $0) }
         self.separator = separator
         collecting = selection.isEmpty
         previous = nil
     }
 
     public mutating func collect(_ text: String) {
-        guard collecting, !text.isEmpty else { return }
-        let entry = Entry(text: text)
+        collect(ClipContent(text))
+    }
+
+    public mutating func collect(_ value: ClipContent) {
+        guard collecting, !value.text.isEmpty else { return }
+        let entry = Entry(content: value)
         entries.append(entry)
         // Undoing an earlier drag or skip must preserve subsequent copies.
         previous?.append(entry)
@@ -64,7 +73,7 @@ public struct PasteStack {
     }
 
     @discardableResult
-    public mutating func advance(_ delivery: Delivery = .next, deliver: (String) -> Bool) -> Bool {
+    public mutating func advance(_ delivery: Delivery = .next, deliver: (ClipContent) -> Bool) -> Bool {
         guard !entries.isEmpty else { return false }
         let range: Range<Int>
         switch delivery {
@@ -74,8 +83,9 @@ public struct PasteStack {
             range = index..<(index + 1)
         case .remaining: range = entries.indices
         }
-        let text = entries[range].map(\.text).joined(separator: separator)
-        guard deliver(text) else { return false }
+        let content = range.count == 1 ? entries[range.lowerBound].content
+            : ClipContent(entries[range].map(\.text).joined(separator: separator))
+        guard deliver(content) else { return false }
         previous = entries
         collecting = false
         entries.removeSubrange(range)
@@ -83,9 +93,9 @@ public struct PasteStack {
     }
 
     public mutating func purge(_ removed: [Clip]) {
-        let texts = Set(removed.map(\.text))
-        entries.removeAll { texts.contains($0.text) }
-        previous?.removeAll { texts.contains($0.text) }
+        let values = Set(removed.map(\.content))
+        entries.removeAll { values.contains($0.content) }
+        previous?.removeAll { values.contains($0.content) }
         if previous?.isEmpty == true { previous = nil }
     }
 

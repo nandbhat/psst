@@ -71,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         capture() // Prune expired selections and exclude copies made before collection started.
-        guard let items = panel.isVisible ? panel.stackTexts : [] else { NSSound.beep(); return }
+        guard let items = panel.isVisible ? panel.stackContents : [] else { NSSound.beep(); return }
         guard !items.isEmpty || !history.isPaused else {
             notice = PasteNotice(message: "Resume capture to collect copies", anchor: panel.frame)
             return
@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if panel.isVisible { panel.dismiss() }
         notice?.orderOut(nil)
         manualOnly = false
-        stack.start(items, separator: separator)
+        stack.start(contents: items, separator: separator)
         refreshStack()
     }
 
@@ -226,12 +226,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             _ = add(history.isPaused ? "No history" : "Copy text to get started")
         } else {
             _ = add("Recent clips · Click to copy")
-            for text in history.items.prefix(10) {
+            for clip in history.clips.prefix(10) {
+                let text = clip.text
                 let prefix = text.prefix(72)
                 let line = prefix.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
                 let preview = line.isEmpty ? "(Whitespace)" : line
                 let item = add(preview + (prefix.endIndex == text.endIndex ? "" : "…"), #selector(copyClip(_:)))
-                item.representedObject = text
+                item.representedObject = clip.id
             }
         }
         menu.addItem(.separator())
@@ -276,7 +277,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func copyClip(_ sender: NSMenuItem) {
-        guard let text = sender.representedObject as? String, history.copy(text) else {
+        guard let id = sender.representedObject as? UUID,
+              let clip = history.clips.first(where: { $0.id == id }),
+              history.copy(clip.content) else {
             NSSound.beep()
             return
         }

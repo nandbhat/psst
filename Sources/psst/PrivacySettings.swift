@@ -28,7 +28,7 @@ struct PrivacySettings: View {
                             Text("\(count) clips").tag(count)
                         }
                     }
-                    Picker("Text size limit", selection: $draft.policy.maxBytes) {
+                    Picker("History size limit", selection: $draft.policy.maxBytes) {
                         ForEach([1, 5, 10, 25, 50, 100], id: \.self) { size in
                             Text("\(size) MiB").tag(size * 1024 * 1024)
                         }
@@ -41,7 +41,7 @@ struct PrivacySettings: View {
                         Text("7 days").tag(604800.0)
                         Text("30 days").tag(2592000.0)
                     }
-                    Text("Applying tighter limits removes clips immediately. Oversized copies are skipped.")
+                    Text("Text, URLs and formatting count toward this limit. Tighter limits remove clips immediately. Oversized copies are skipped.")
                         .font(.callout).foregroundStyle(.secondary)
                 } header: { Text("Retention") }
 

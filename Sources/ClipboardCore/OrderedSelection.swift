@@ -51,16 +51,29 @@ public struct OrderedSelection {
         ids.firstIndex(of: id).map { $0 + 1 }
     }
 
-    public func orderedTexts(in history: [Clip]) -> [String]? {
-        let byID = Dictionary(uniqueKeysWithValues: history.map { ($0.id, $0.text) })
+    public func orderedContent(in history: [Clip]) -> [ClipContent]? {
+        let byID = Dictionary(uniqueKeysWithValues: history.map { ($0.id, $0.content) })
         let values = ids.compactMap { byID[$0] }
         // Never silently paste a partial selection.
         guard values.count == ids.count else { return nil }
         return values
     }
 
+    public func orderedTexts(in history: [Clip]) -> [String]? {
+        orderedContent(in: history)?.map(\.text)
+    }
+
+    public func output(in history: [Clip], cursor: UUID, separator: String = "\n",
+                       plain: Bool = false) -> ClipContent? {
+        if ids.count <= 1 {
+            guard let clip = history.first(where: { $0.id == (ids.first ?? cursor) }) else { return nil }
+            return plain ? clip.content.plain : clip.content
+        }
+        guard let texts = orderedTexts(in: history) else { return nil }
+        return ClipContent(texts.joined(separator: separator))
+    }
+
     public func text(in history: [Clip], cursor: UUID, separator: String = "\n") -> String? {
-        guard !ids.isEmpty else { return history.first { $0.id == cursor }?.text }
-        return orderedTexts(in: history)?.joined(separator: separator)
+        output(in: history, cursor: cursor, separator: separator)?.text
     }
 }

@@ -19,11 +19,11 @@ private final class Selection: ObservableObject {
     @Published var separator = PasteSeparator.newline
     @Published var custom = ""
 
-    func output(in clips: [Clip]) -> String? {
+    func output(in clips: [Clip], plain: Bool = false) -> ClipContent? {
         guard clips.indices.contains(index),
               !marked.ids.isEmpty || search.results.contains(index) else { return nil }
-        return marked.text(in: clips, cursor: clips[index].id,
-                           separator: separator.value(custom: custom))
+        return marked.output(in: clips, cursor: clips[index].id,
+                           separator: separator.value(custom: custom), plain: plain)
     }
 
     func clearMarks() {
@@ -75,7 +75,7 @@ private final class Selection: ObservableObject {
 final class HistoryPanel: NSPanel {
     private var selection = Selection()
     private var clips: [Clip] = []
-    private var onPaste: ((String) -> Bool)?
+    private var onPaste: ((ClipContent) -> Bool)?
     var onDelete: ((UUID) -> Void)?
 
     // Rebuild the snapshot and its indices together so a filtered row can never
@@ -109,7 +109,7 @@ final class HistoryPanel: NSPanel {
         set { selection.stackActive = newValue }
     }
     var stackSeparator: String { selection.separator.value(custom: selection.custom) }
-    var stackTexts: [String]? { selection.marked.orderedTexts(in: clips) }
+    var stackContents: [ClipContent]? { selection.marked.orderedContent(in: clips) }
     override var canBecomeKey: Bool { true }
 
     init() {
@@ -125,7 +125,7 @@ final class HistoryPanel: NSPanel {
         title = "psst Clipboard History"
     }
 
-    func show(_ clips: [Clip], paused: Bool, canPaste: Bool, startStack: @escaping () -> Void, onPaste: @escaping (String) -> Bool) {
+    func show(_ clips: [Clip], paused: Bool, canPaste: Bool, startStack: @escaping () -> Void, onPaste: @escaping (ClipContent) -> Bool) {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
                 ?? NSScreen.main else { return }
         self.clips = clips
@@ -167,12 +167,12 @@ final class HistoryPanel: NSPanel {
         if isVisible, onPaste != nil { dismiss() }
     }
 
-    private func pasteSelected() {
-        guard let text = selection.output(in: clips) else { NSSound.beep(); return }
+    private func pasteSelected(plain: Bool = false) {
+        guard let text = selection.output(in: clips, plain: plain) else { NSSound.beep(); return }
         paste(text)
     }
 
-    private func paste(_ text: String) {
+    private func paste(_ text: ClipContent) {
         if onPaste?(text) == true { dismiss() }
         else { NSSound.beep() }
     }
@@ -196,7 +196,7 @@ final class HistoryPanel: NSPanel {
                       kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
         guard let position = digits.firstIndex(of: key) else { return false }
         if let index = selection.search.quickIndex(position + 1) {
-            paste(clips[index].text)
+            paste(clips[index].content)
         } else {
             NSSound.beep()
         }
@@ -219,7 +219,7 @@ final class HistoryPanel: NSPanel {
             if let editor, editor.isFieldEditor {
                 if selection.field?.currentEditor() === editor {
                     switch key {
-                    case kVK_Return, kVK_ANSI_KeypadEnter: pasteSelected()
+                    case kVK_Return, kVK_ANSI_KeypadEnter: pasteSelected(plain: modifiers.contains(.shift))
                     case kVK_Tab, kVK_DownArrow: makeFirstResponder(nil)
                     case kVK_Escape:
                         makeFirstResponder(nil)
@@ -250,7 +250,7 @@ final class HistoryPanel: NSPanel {
                 guard !event.isARepeat, clips.indices.contains(selection.index) else { return }
                 guard selection.search.results.contains(selection.index) else { return }
                 selection.marked.toggle(clips[selection.index].id)
-            case kVK_Return, kVK_ANSI_KeypadEnter: pasteSelected()
+            case kVK_Return, kVK_ANSI_KeypadEnter: pasteSelected(plain: modifiers.contains(.shift))
             default:
                 if modifiers.isDisjoint(with: [.command, .control]),
                    !event.modifierFlags.contains(.function),
@@ -303,7 +303,7 @@ private struct HistoryStrip: View {
             Spacer(minLength: 0)
             if !clips.isEmpty {
                 ViewThatFits(in: .horizontal) {
-                    Text("Space to select    ⇧-click for range    ↩ " + (canPaste ? "Paste" : "Copy"))
+                    Text("Space to select    ⇧↩ Plain text    ↩ " + (canPaste ? "Paste" : "Copy"))
                     Text(canPaste ? "↩ Paste" : "↩ Copy")
                     Color.clear.frame(width: 0)
                 }.font(.callout).foregroundStyle(.secondary)
@@ -486,11 +486,20 @@ private struct ClipCard: View {
                 Text(clip.source ?? "Unknown app").font(.headline).lineLimit(1)
                 Spacer(minLength: 0)
             }.padding(.trailing, 36)
+            if let url = clip.url, url != clip.text {
+                Text(verbatim: String(url.prefix(256))).font(.caption)
+                    .lineLimit(1).truncationMode(.middle).foregroundStyle(Color.accentColor)
+            }
             let preview = String(clip.text.prefix(512))
             Text(verbatim: preview.allSatisfy(\.isWhitespace) ? "(Whitespace)" : preview)
                 .font(.system(size: 15)).lineLimit(5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             HStack {
+                if clip.url != nil {
+                    Label("Link", systemImage: "link").foregroundStyle(Color.accentColor)
+                } else if clip.content.isRich {
+                    Label("Rich text", systemImage: "textformat")
+                }
                 Text(clip.copiedAt, style: .relative).lineLimit(1)
                 Spacer()
                 if let quickNumber {
@@ -623,7 +632,7 @@ private struct PastePreview: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Preview").font(.headline)
                 ScrollView {
-                    Text(verbatim: selection.output(in: clips) ?? "")
+                    Text(verbatim: selection.output(in: clips)?.text ?? "")
                         .font(.system(.body, design: .monospaced))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
