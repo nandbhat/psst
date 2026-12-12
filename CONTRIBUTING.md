@@ -25,6 +25,8 @@ Run `./profile.sh` for an optimized, offscreen measurement of the history panel 
 - The first sample and 30 warm samples time selection setup through synchronous layout at a simulated 1440 × 900 display size. They exclude shortcut dispatch, panel creation, app icon lookup, drawing and display presentation.
 - After closing the panel, the tool samples process CPU over 60 seconds and reports the final physical footprint in decimal MB. It polls an in-memory clipboard at the normal idle interval. This excludes system pasteboard calls, global shortcuts and menu bar services.
 
+Use `./profile.sh --first` to stop after one layout. Add `--images` to replace the six newest clips with synthetic 2560 × 1440 PNGs. Image creation happens before timing. First layout ends when the card frames are ready, before asynchronous previews finish. The quick run closes the panel immediately, so its memory reading excludes most thumbnail work. For a visual check, open a row of large images, search and clear the query rapidly, then dismiss and reopen. Check that each preview belongs to the right clip and that Return works even while previews load.
+
 For the [roadmap targets](ROADMAP.md), record the Mac model, OS and build. Measure the first opening separately from repeated openings. Use a timed screen recording for shortcut to first usable frame and typing to updated results. Check idle CPU and memory over a minute in Activity Monitor with the panel closed and 100 text clips in memory. When testing capture latency, time from a synthetic clipboard write to its appearance in history before invoking any command that forces a poll.
 
 ## Project map

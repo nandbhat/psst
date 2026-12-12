@@ -653,6 +653,41 @@ private enum AppIcons {
     }
 }
 
+// Serialize ImageIO work so opening a row of large screenshots never starts
+// several full-size decodes at once. Only visible cards keep their previews.
+private actor CardDecoder {
+    static let shared = CardDecoder()
+
+    func decode(_ image: ClipImage) -> CGImage? {
+        guard !Task.isCancelled else { return nil }
+        return image.thumbnail(maxPixels: 480)
+    }
+}
+
+private struct CardThumbnail: View {
+    let image: ClipImage
+    private final class Preview: ObservableObject {
+        @Published var bitmap: CGImage?
+    }
+    @StateObject private var preview = Preview()
+
+    var body: some View {
+        Group {
+            if let bitmap = preview.bitmap {
+                Image(decorative: bitmap, scale: 1).resizable().scaledToFit()
+            } else {
+                Image(systemName: "photo").font(.title).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task {
+            let result = await CardDecoder.shared.decode(image)
+            if !Task.isCancelled { preview.bitmap = result }
+        }
+        .onDisappear { preview.bitmap = nil }
+    }
+}
+
 private struct ClipCard: View {
     let clip: Clip
     let focused: Bool
@@ -682,9 +717,9 @@ private struct ClipCard: View {
                 Text(verbatim: String(url.prefix(256))).font(.caption)
                     .lineLimit(1).truncationMode(.middle).foregroundStyle(Color.accentColor)
             }
-            if let image = clip.image, let bitmap = image.thumbnail(maxPixels: 480) {
-                Image(decorative: bitmap, scale: 1).resizable().scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if let image = clip.image {
+                CardThumbnail(image: image)
+                    .id(clip.id)
                     .accessibilityLabel(clip.text)
             } else {
                 HStack(alignment: .top) {

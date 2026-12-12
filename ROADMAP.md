@@ -17,6 +17,8 @@ These are targets. Polling runs every 400 ms when idle and every 50 ms while col
 
 On macOS 27.0.1 arm64, five fresh [profile runs](CONTRIBUTING.md#measuring-the-essentials) gave first layouts of 155, 69, 55, 57 and 54 ms. Warm medians ranged from 23 to 25 ms. One 60-second idle sample averaged 0.020% CPU and ended at 21.3 MB physical footprint. These numbers describe the synthetic test process. The full app still needs a live desktop measurement, especially for first opening.
 
+In a separate comparison on the same machine, moving image previews off the main thread reduced median first layout with six synthetic PNGs from 90.2 to 48.1 ms. Text-only medians were 47.0 and 47.2 ms. Each case used seven fresh processes per version, alternating build order. The measurement ends before previews finish loading. We skipped preparing a hidden panel at startup because it added about 8.5 MB before first use.
+
 ## The first workflow to test
 
 Copy a name, an email address and a company. Open psst with ⇧⌘V. Select company, name and email, in that order. Each card shows its position. Move email to second place. Start a stack with ⇧⌘C. In a form, press ⌘V, Tab, ⌘V, Tab, ⌘V. The fields should contain company, email and name. The next ⌘V should behave normally.

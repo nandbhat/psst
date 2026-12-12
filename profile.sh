@@ -11,4 +11,4 @@ cat Sources/psst/HistoryPanel.swift Tools/Profile.swift > "$dir/Profile.swift"
 swiftc -O -parse-as-library -I "$dir" -L "$dir" -lClipboardCore "$dir/Profile.swift" \
     Sources/psst/DirectPaste.swift Sources/psst/LibraryViews.swift Sources/psst/MediaViews.swift \
     -o "$dir/profile"
-"$dir/profile"
+"$dir/profile" "$@"

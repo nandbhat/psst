@@ -1,6 +1,7 @@
 // Compiled alongside HistoryPanel.swift by profile.sh. Never touch the system clipboard.
 import Darwin
 import QuartzCore
+import ImageIO
 
 @MainActor
 private final class SampleBoard: TextClipboard {
@@ -34,10 +35,29 @@ private enum Profile {
             + Double(info.ru_utime.tv_usec + info.ru_stime.tv_usec) / 1e6
     }
 
+    static func samplePNG(_ index: Int) -> ClipContent {
+        let ctx = CGContext(data: nil, width: 2560, height: 1440, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(red: CGFloat(index) / 100, green: 0.4, blue: 0.8, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: 2560, height: 1440))
+        let bytes = NSMutableData()
+        let dest = CGImageDestinationCreateWithData(bytes, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+        precondition(CGImageDestinationFinalize(dest))
+        return ClipContent("Image · 2560 × 1440", image: ClipImage(bytes as Data, limit: bytes.length)!)
+    }
+
     @MainActor static func main() {
         let board = SampleBoard()
         let history = ClipboardHistory(board: board)
+        let images = CommandLine.arguments.contains("--images")
         for i in 0..<100 {
+            if images && i >= 94 {
+                _ = board.writeContent(autoreleasepool { samplePNG(i) })
+                history.poll(source: "Screenshots")
+                continue
+            }
             _ = board.writeContent(ClipContent("Record \(i) " + String(repeating: "Northwind Studio customer record ", count: 30)))
             history.poll(source: "Notes")
         }
@@ -47,7 +67,8 @@ private enum Profile {
         panel.setFrame(PanelLayout.frame(in: screen), display: false)
         print(String(format: "Before layout %.2f MB", footprint()))
         var samples = [Double]()
-        for _ in 0...30 {
+        let quick = CommandLine.arguments.contains("--first")
+        for _ in 0...(quick ? 0 : 30) {
             autoreleasepool {
                 let start = CACurrentMediaTime()
                 let selection = Selection()
@@ -55,15 +76,27 @@ private enum Profile {
                 let strip = HistoryStrip(clips: history.clips, boards: [], persistent: false,
                     organize: { _ in }, paused: false, selection: selection, canPaste: true,
                     paste: {}, delete: { _ in }, startStack: {}, close: {}, resize: { _, _ in })
+                let prepared = CACurrentMediaTime()
                 let host = NSHostingView(rootView: strip)
                 host.sizingOptions = []
+                let created = CACurrentMediaTime()
                 panel.contentView = host
+                let attached = CACurrentMediaTime()
                 host.layoutSubtreeIfNeeded()
                 samples.append((CACurrentMediaTime() - start) * 1000)
+                if samples.count == 1 {
+                    print(String(format: "First layout %.2f ms (data %.2f, host %.2f, attach %.2f, layout %.2f)",
+                                 samples[0], (prepared-start)*1000, (created-prepared)*1000,
+                                 (attached-created)*1000, (CACurrentMediaTime()-attached)*1000))
+                }
                 precondition(selection.field != nil && host.bounds.width > 0)
                 panel.contentView = nil
             }
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        if quick {
+            print(String(format: "After closing %.2f MB", footprint()))
+            return
         }
         let first = samples.removeFirst()
         samples.sort()
