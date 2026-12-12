@@ -11,7 +11,7 @@ Freeze new features while we verify the everyday workflow. A change should make 
 - [ ] Measure a release build with 100 text clips. Target under 100 ms from shortcut to visible panel, 50 ms from keystroke to visible search results and 100 ms from copy to capture. Target idle CPU below 0.5% and memory below 50 MB. Keep network requests at zero.
 - [ ] Prepare the open-source release after these checks. Revisit shortcut conflicts and launch at login based on everyday use. Defer compact mode and display preferences.
 
-These are targets. Background polling currently runs every 400 ms normally and 100 ms while collecting a stack. Opening history checks immediately. Rapid copies can overwrite one another between checks. Measure both copy latency and idle cost before increasing polling frequency.
+These are targets. Polling runs every 400 ms when idle and every 50 ms while collecting a stack or within 1.5 seconds of a captured copy. Opening history checks immediately. The first copy after idle can still exceed the latency target. Measure actual latency, missed copies and CPU use during bursts and at idle.
 
 ## The first workflow to test
 

@@ -57,6 +57,7 @@ enum HistoryChecks {
         testStackControls()
         testHistory()
         testIdlePolling()
+        testCaptureSchedule()
         if CommandLine.arguments.contains("--integration") { testExcludedCopies(); testFormatPasteboard() }
         print("History checks passed")
     }

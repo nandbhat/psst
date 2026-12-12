@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var stack = PasteStack()
     private var manualOnly = false
     private var timer: Timer?
+    private var schedule = CaptureSchedule()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let data = UserDefaults.standard.data(forKey: policyKey),
@@ -51,10 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func scheduleCapture() {
-        let interval: TimeInterval = stack.collecting ? 0.1 : 0.4
+        let interval = schedule.interval(at: ProcessInfo.processInfo.systemUptime, collecting: stack.collecting)
         guard timer?.timeInterval != interval else { return }
         timer?.invalidate()
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+        let timer = Timer(fire: Date(timeIntervalSinceNow: interval), interval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.capture() }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -64,11 +65,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func capture() {
         // Resolve both source fields from one snapshot only when the clipboard changes.
         lazy var front = NSWorkspace.shared.frontmostApplication
-        if let text = history.poll(source: front?.localizedName, bundleID: front?.bundleIdentifier),
-           stack.collecting {
-            stack.collect(text)
-            refreshStack()
+        if let value = history.poll(source: front?.localizedName, bundleID: front?.bundleIdentifier) {
+            schedule.didCapture(at: ProcessInfo.processInfo.systemUptime)
+            if stack.collecting {
+                stack.collect(value)
+                refreshStack()
+                return
+            }
         }
+        scheduleCapture()
     }
 
     @objc private func toggleStack() {
@@ -317,6 +322,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func togglePause() {
         if stack.collecting { cancelStack() }
         history.togglePause()
+        schedule = CaptureSchedule()
+        scheduleCapture()
         updateIcon()
     }
 
