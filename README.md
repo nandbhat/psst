@@ -1,0 +1,108 @@
+# psst
+
+A local-only clipboard manager for macOS. Pick text clips in the order you need, then paste them together or work through a form one field at a time. History stays in memory by default.
+
+[MIT license](LICENSE) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md)
+
+![Light and dark card previews with a custom paste order](Docs/cards.png)
+
+The sample cards show how the numbers work. Paste Stack inserts Northwind Studio first, Mira Chen second and the email address third. The ⌘ numbers along the bottom are shortcuts for individual clips.
+
+## Run
+
+On macOS 13 or later with Swift 5.9 or newer and Apple Command Line Tools, run
+
+```sh
+./build-app.sh
+open .build/psst.app
+```
+
+Copy text after launch. Click the clipboard icon in the menu bar to see up to ten recent clips. Choose a preview to copy the full text again. Use ⌘V in the destination app. The menu also lets you pause capture, clear history or quit.
+
+## Clipboard panel
+
+Press ⇧⌘V or choose Open History in the menu. The panel appears at the bottom of the display under the pointer. Its cards show a snapshot of the history when opened. The app label is estimated from the frontmost app at capture time and can be wrong if you switch quickly.
+
+- Scroll horizontally, click a card or use ← and → to select.
+- Press Return to paste the selection. Double-click a card to paste that card alone.
+- Escape or ⇧⌘V dismisses the panel without copying.
+- If another app owns the shortcut, Open History remains available in the menu.
+
+## Find and quick paste
+
+Open ⇧⌘V and start typing, or press ⌘F to select the search field. Search runs locally across the full text of each clip, including text beyond the card preview. Choose a source in **All apps** to narrow the matches. Unknown app lists clips without an app label.
+
+- While editing the query, press ↓ or Tab to return to the cards. Use ← and → to move between matches and Space to mark a card. Escape in the search field clears both filters and returns to the cards.
+- Press ⌘1 through ⌘9 to paste just the corresponding result. The shortcut labels at the bottom of the first nine cards follow the filtered results. Without Accessibility permission, quick paste copies the result for manual pasting.
+- The numbered badges at the top of the cards show your separate paste order. Filtering keeps marked clips in the order list even when hidden. Return pastes that list if any cards are marked. Otherwise it pastes the focused match.
+- Filters reset when you reopen the panel.
+
+## Choose the paste order
+
+Click the + on each card in the order you want. You can also ⌘-click, or navigate with ← and → and press Space to toggle each card. Numbered badges show the paste order. The thicker border shows keyboard focus. Moving focus leaves the numbers intact.
+
+- Shift-click to add a range in either direction from the last toggled card, or from the cursor if there is no anchor. Already numbered cards keep their positions.
+- Toggle a numbered card off to close the gap. Toggle it on again to append it.
+- Click a card without modifiers to return to single selection. Click the selected count to remove all badges without deleting history. Closing the panel resets the selection.
+
+The **Paste order** list appears beside the cards when you mark a clip. Drag rows to reorder them. Click a row or use ↑ and ↓ to focus it, then press ⌥↑ or ⌥↓ to move it. Reverse flips the entire list. Delete or the × button removes an item from the selection. These actions leave clipboard history intact.
+
+## Paste All
+
+Mark two or more clips to see a scrollable preview. Reordering the list or changing the separator updates the preview. Press Return or click **Paste All** to insert the combined text. Without Accessibility access, **Copy All** places the same text on the clipboard for manual pasting.
+
+The separator goes between clips only. Choose Newline, Space, Tab, Comma, None or Custom. Comma inserts a single comma. For a comma followed by a space, choose Custom and type `, `. Custom text is literal. Escape leaves the text field so you can use the panel shortcuts again. Reopening the panel resets the separator to Newline.
+
+For example, select company, email, then name. Press ⌥↑ to move name above email. Choose Tab and press Return to paste company, name and email as a tab-separated row.
+
+## Paste Stack
+
+Start with either workflow.
+
+- **From history** — Open ⇧⌘V, mark clips and arrange them in paste order. Click Start Stack or press ⇧⌘C. Each clip stays separate regardless of the Paste All separator.
+- **From new copies** — Press ⇧⌘C with no clips marked, or choose Collect Paste Stack from the menu. Copy text in the order you need it. Repeats count separately. The first paste or Copy Next stops collection.
+
+The floating panel lists the remaining clips in order and highlights the next one. Wait for the first item to appear. With direct paste enabled and the shortcut available, press ⌘V or click Paste Next once per item. For example, copy a name and an email, focus the name field, then press ⌘V, Tab, ⌘V. In manual mode click Copy Next for each item, then use ordinary ⌘V in the destination. Copy Next advances immediately.
+
+### Manage a running stack
+
+- Drag a row to change the order. Repeated copies have separate rows.
+- Double-click the text in any row or click its action button to paste that item out of turn. In manual mode this copies the item. The rest stay in order.
+- Skip removes the next row without changing the clipboard.
+- Paste All sends the remaining rows together. Copy All does the same for manual pasting. Stacks from history use the separator chosen in the preview. Stacks collected from new copies use newlines.
+- Undo restores the queue before the last move, skip, paste or manual copy. It leaves the clipboard and destination document alone. Copies collected after a move or skip are preserved. Undo does not restart collection after delivery.
+
+When the last row leaves the stack, the panel closes. Choose **Undo Last Stack Change** from the psst menu to restore it. psst keeps one undo snapshot in memory until you undo, start a new stack, cancel, clear history or quit.
+
+Press ⇧⌘C again or click × to cancel. Completion and cancellation release the temporary ⌘V shortcut and leave the system clipboard as it is. Opening history temporarily suspends the shortcut. Copying a menu preview switches a running stack to manual mode. Clear History cancels the stack and discards its undo snapshot.
+
+Automatic mode advances when psst sends the paste keystroke. An app can ignore it or read the clipboard late. Check the destination before advancing quickly.
+
+## Direct paste
+
+To enable direct paste, choose **Open Accessibility Settings for Direct Paste…** from the psst menu. In System Settings → Privacy & Security → Accessibility, add psst if needed and turn it on. Local builds are ad hoc signed, so macOS may require approval again after a rebuild.
+
+Without access, psst copies the selected text, closes the panel and shows a reminder to press ⌘V. Menu bar previews always copy only.
+
+With access, psst places the selection on the system clipboard, closes the panel and sends ⌘V to the app that was in front when the panel opened. It skips the shortcut if another app is in front or the clipboard has changed. It cannot confirm which field is focused within that app or whether the app accepted the shortcut. The selected text stays on the clipboard, including the chosen separator. Using the panel preserves clip order and timestamps.
+
+## Privacy and retention
+
+Choose **Privacy & Retention…** in the menu bar, make changes and click **Apply**. The default is memory-only history with up to 100 distinct clips, 25 MiB of UTF-8 text and no automatic expiry. Preferences, including excluded app names and bundle identifiers, persist separately from clipboard contents.
+
+- Choose 10–500 clips and 1–100 MiB. These limits apply to history text, excluding metadata, database overhead, and the separate stack. A single copy larger than the limit is ignored.
+- Set expiration to 15 minutes, 1 hour, 1 day, 7 days or 30 days. Age starts at the latest copy. Expiration runs even while capture is paused. If psst is closed, saved clips are checked on next launch.
+- **Choose Applications…** excludes apps by bundle identifier. Applying purges their attributed clips. psst checks the frontmost app before reading text. Fast app changes and unidentifiable sources can defeat attribution. Pause capture before copying sensitive text.
+- Click the trash icon or press ⌘⌫ on a focused card to delete a clip. Delete alone removes it from the ordered selection. Deleted, excluded and expired clips also leave search, previews, the running stack and its undo snapshot. Clear History clears all clips and the stack. The macOS clipboard stays unchanged.
+
+**Save history on this Mac** is optional. Enabling it saves current and future clips to `~/Library/Application Support/psst/history.sqlite`. The file is readable and writable by the owner and is **not encrypted by psst**. Backups and other software running under your account may access the file. Switching the setting off and applying removes the database while keeping current clips in memory. If a storage error appears, disk history may be stale. Check folder access before retrying. Removing the database does not erase backup copies.
+
+## Limitations
+
+The app checks for changes every 400 ms, or every 100 ms while collecting a stack. Rapid copies may be missed. Only the first pasteboard item's plain text is captured.
+
+psst ignores standard concealed, transient and autogenerated markers. Unmarked sensitive text can still appear in the menu. Pause before copying secrets. psst has no network or cloud features. macOS Universal Clipboard operates independently.
+
+## Checks
+
+Run `swift run HistoryChecks` for simulated paste delivery, stack controls, search, and retention checks. Storage checks use a temporary database in `.build` and synthetic text. Run `swift run HistoryChecks --integration` in a graphical macOS session with pasteboard access to also check a private pasteboard. Neither uses the system clipboard.

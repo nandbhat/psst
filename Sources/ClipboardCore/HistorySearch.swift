@@ -1,0 +1,36 @@
+import Foundation
+
+/// Result indices refer to the panel's immutable snapshot, including after filtering.
+public struct HistorySearch {
+    public enum Source: Hashable {
+        case all, app(String), unknown
+    }
+
+    public let query: String
+    public let source: Source
+    public let results: [Int]
+
+    public init(_ clips: [Clip], query: String = "", source: Source = .all) {
+        self.query = query
+        self.source = source
+        results = clips.indices.filter { index in
+            let clip = clips[index]
+            switch source {
+            case .all: break
+            case .app(let name): guard clip.source == name else { return false }
+            case .unknown: guard clip.source == nil else { return false }
+            }
+            return query.isEmpty || clip.text.localizedStandardContains(query)
+        }
+    }
+
+    public func quickIndex(_ digit: Int) -> Int? {
+        guard (1...9).contains(digit), digit <= results.count else { return nil }
+        return results[digit - 1]
+    }
+
+    public func navigate(from index: Int, by step: Int) -> Int? {
+        guard let position = results.firstIndex(of: index) else { return results.first }
+        return results[PanelLayout.next(position, by: step, count: results.count)]
+    }
+}

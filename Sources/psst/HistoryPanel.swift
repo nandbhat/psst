@@ -1,0 +1,692 @@
+import AppKit
+import Carbon
+import ClipboardCore
+import SwiftUI
+
+@MainActor
+private final class Selection: ObservableObject {
+    @Published var stackActive = false
+    @Published var index = 0
+    @Published var search = HistorySearch([])
+    weak var field: NSSearchField?
+
+    func filter(_ clips: [Clip], query: String, source: HistorySearch.Source) {
+        search = HistorySearch(clips, query: query, source: source)
+        index = search.results.first ?? 0
+    }
+
+    @Published var marked = OrderedSelection()
+    @Published var separator = PasteSeparator.newline
+    @Published var custom = ""
+
+    func output(in clips: [Clip]) -> String? {
+        guard clips.indices.contains(index),
+              !marked.ids.isEmpty || search.results.contains(index) else { return nil }
+        return marked.text(in: clips, cursor: clips[index].id,
+                           separator: separator.value(custom: custom))
+    }
+
+    func clearMarks() {
+        marked = OrderedSelection()
+        if !search.results.contains(index) { index = search.results.first ?? 0 }
+    }
+
+    func focus(_ id: UUID, in clips: [Clip]) {
+        if let target = clips.firstIndex(where: { $0.id == id }) { index = target }
+    }
+
+    func navigate(_ step: Int, moving: Bool, in clips: [Clip]) {
+        guard !marked.ids.isEmpty, clips.indices.contains(index) else { return }
+        let current = clips[index].id
+        if moving {
+            marked.move(current, by: step)
+        } else if let row = marked.ids.firstIndex(of: current) {
+            focus(marked.ids[PanelLayout.next(row, by: step, count: marked.ids.count)], in: clips)
+        } else {
+            focus(marked.ids[step > 0 ? 0 : marked.ids.count - 1], in: clips)
+        }
+    }
+
+    func remove(_ id: UUID, in clips: [Clip]) {
+        guard let row = marked.ids.firstIndex(of: id) else { return }
+        marked.remove(id)
+        if marked.ids.isEmpty { clearMarks() }
+        else if clips[index].id == id {
+            focus(marked.ids[min(row, marked.ids.count - 1)], in: clips)
+        }
+    }
+
+    func click(_ target: Int, in clips: [Clip], flags: NSEvent.ModifierFlags) {
+        if flags.contains(.shift) {
+            marked.extend(to: clips[target].id, from: clips[index].id,
+                          visible: search.results.map { clips[$0].id })
+        } else if flags.contains(.command) {
+            marked.toggle(clips[target].id)
+        } else {
+            marked = OrderedSelection()
+        }
+        index = target
+        field?.window?.makeFirstResponder(nil)
+    }
+}
+
+// A key nonactivating panel borrows keyboard focus without activating psst.
+// AppKit gives focus back when the panel orders out.
+final class HistoryPanel: NSPanel {
+    private var selection = Selection()
+    private var clips: [Clip] = []
+    private var onPaste: ((String) -> Bool)?
+    var onDelete: ((UUID) -> Void)?
+
+    // Rebuild the snapshot and its indices together so a filtered row can never
+    // point to the next clip after a removal.
+    func purge(_ removed: [Clip]) {
+        let ids = Set(removed.map(\.id))
+        guard clips.contains(where: { ids.contains($0.id) }),
+              let host = contentView as? NSHostingView<HistoryStrip> else { return }
+        let old = selection
+        let focused = clips[old.index].id
+        clips.removeAll { ids.contains($0.id) }
+        let updated = Selection()
+        updated.marked = old.marked
+        for id in ids { updated.marked.remove(id) }
+        updated.stackActive = old.stackActive
+        updated.separator = old.separator
+        updated.custom = old.custom
+        updated.filter(clips, query: old.search.query, source: old.search.source)
+        updated.focus(focused, in: clips)
+        selection = updated
+        var view = host.rootView
+        view.clips = clips
+        view.selection = updated
+        host.rootView = view
+        view.resize(updated.marked.ids.count > 1)
+    }
+
+    var onDismiss: (() -> Void)?
+    var stackActive: Bool {
+        get { selection.stackActive }
+        set { selection.stackActive = newValue }
+    }
+    var stackSeparator: String { selection.separator.value(custom: selection.custom) }
+    var stackTexts: [String]? { selection.marked.orderedTexts(in: clips) }
+    override var canBecomeKey: Bool { true }
+
+    init() {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                   backing: .buffered, defer: false)
+        level = .floating
+        collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+        isFloatingPanel = true
+        hidesOnDeactivate = false
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        title = "psst Clipboard History"
+    }
+
+    func show(_ clips: [Clip], paused: Bool, canPaste: Bool, startStack: @escaping () -> Void, onPaste: @escaping (String) -> Bool) {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+                ?? NSScreen.main else { return }
+        self.clips = clips
+        self.onPaste = onPaste
+        selection.filter(clips, query: "", source: .all)
+        selection.marked = OrderedSelection()
+        selection.separator = .newline
+        selection.custom = ""
+        let frame = PanelLayout.frame(in: screen.visibleFrame)
+        setFrame(frame, display: false)
+        let view = HistoryStrip(clips: clips, paused: paused, selection: selection,
+                                canPaste: canPaste, paste: { [weak self] in self?.pasteSelected() },
+                                delete: { [weak self] id in self?.onDelete?(id) },
+                                startStack: startStack, close: { [weak self] in self?.dismiss() },
+                                resize: { [weak self] preview in
+                                    let frame = PanelLayout.frame(in: screen.visibleFrame, preview: preview)
+                                    self?.setFrame(frame, display: true)
+                                })
+        let host = NSHostingView(rootView: view)
+        host.sizingOptions = []
+        contentView = host
+        makeKeyAndOrderFront(nil)
+        makeFirstResponder(nil)
+    }
+
+    func dismiss() {
+        onPaste = nil
+        orderOut(nil)
+        contentView = nil
+        clips.removeAll()
+        selection.field = nil
+        selection.search = HistorySearch([])
+        selection.custom = ""
+        onDismiss?()
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        if isVisible, onPaste != nil { dismiss() }
+    }
+
+    private func pasteSelected() {
+        guard let text = selection.output(in: clips) else { NSSound.beep(); return }
+        paste(text)
+    }
+
+    private func paste(_ text: String) {
+        if onPaste?(text) == true { dismiss() }
+        else { NSSound.beep() }
+    }
+
+    private func handleShortcut(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
+              (firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
+        let key = Int(event.keyCode)
+        if key == kVK_Delete || key == kVK_ForwardDelete {
+            guard !(firstResponder is NSTextView) else { return false }
+            if !event.isARepeat, selection.search.results.contains(selection.index) {
+                onDelete?(clips[selection.index].id)
+            }
+            return true
+        }
+        if key == kVK_ANSI_F {
+            selection.field?.selectText(nil)
+            return true
+        }
+        let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
+                      kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
+        guard let position = digits.firstIndex(of: key) else { return false }
+        if let index = selection.search.quickIndex(position + 1) {
+            paste(clips[index].text)
+        } else {
+            NSSound.beep()
+        }
+        return true
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        handleShortcut(event) || super.performKeyEquivalent(with: event)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown {
+            let key = Int(event.keyCode)
+            let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            let editor = firstResponder as? NSTextView
+            if editor?.hasMarkedText() == true { super.sendEvent(event); return }
+
+            if handleShortcut(event) { return }
+
+            if let editor, editor.isFieldEditor {
+                if selection.field?.currentEditor() === editor {
+                    switch key {
+                    case kVK_Return, kVK_ANSI_KeypadEnter: pasteSelected()
+                    case kVK_Tab, kVK_DownArrow: makeFirstResponder(nil)
+                    case kVK_Escape:
+                        makeFirstResponder(nil)
+                        selection.filter(clips, query: "", source: .all)
+                    default: super.sendEvent(event)
+                    }
+                } else if key == kVK_Escape {
+                    makeFirstResponder(nil)
+                } else {
+                    super.sendEvent(event)
+                }
+                return
+            }
+            switch Int(event.keyCode) {
+            case kVK_Escape: dismiss()
+            case kVK_LeftArrow, kVK_RightArrow:
+                let step = Int(event.keyCode) == kVK_LeftArrow ? -1 : 1
+                if let next = selection.search.navigate(from: selection.index, by: step) {
+                    selection.index = next
+                }
+            case kVK_UpArrow, kVK_DownArrow:
+                let step = Int(event.keyCode) == kVK_UpArrow ? -1 : 1
+                selection.navigate(step, moving: event.modifierFlags.contains(.option), in: clips)
+            case kVK_Delete, kVK_ForwardDelete:
+                guard !event.isARepeat, clips.indices.contains(selection.index) else { return }
+                selection.remove(clips[selection.index].id, in: clips)
+            case kVK_Space:
+                guard !event.isARepeat, clips.indices.contains(selection.index) else { return }
+                guard selection.search.results.contains(selection.index) else { return }
+                selection.marked.toggle(clips[selection.index].id)
+            case kVK_Return, kVK_ANSI_KeypadEnter: pasteSelected()
+            default:
+                if modifiers.isDisjoint(with: [.command, .control]),
+                   !event.modifierFlags.contains(.function),
+                   let characters = event.characters, !characters.isEmpty,
+                   characters.rangeOfCharacter(from: .controlCharacters) == nil,
+                   let field = selection.field, makeFirstResponder(field) {
+                    (field.currentEditor() as? NSTextView)?.setSelectedRange(NSRange(location: field.stringValue.utf16.count, length: 0))
+                }
+                super.sendEvent(event)
+            }
+        } else {
+            super.sendEvent(event)
+        }
+    }
+}
+
+private struct HistoryStrip: View {
+    var clips: [Clip]
+    let paused: Bool
+    @ObservedObject var selection: Selection
+    let canPaste: Bool
+    let paste: () -> Void
+    let delete: (UUID) -> Void
+    let startStack: () -> Void
+    let close: () -> Void
+    let resize: (Bool) -> Void
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            if paused {
+                Label("Paused", systemImage: "pause.circle.fill")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("psst").font(.system(size: 19, weight: .bold, design: .rounded))
+                    .accessibilityLabel("psst clipboard history")
+            }
+            SearchBox(clips: clips, selection: selection)
+                .frame(minWidth: 100, idealWidth: 230, maxWidth: 300)
+            sourcePicker
+            if selection.marked.ids.isEmpty {
+                Text(selection.search.results.count == 1 ? "1 clip" : "\(selection.search.results.count) clips").monospacedDigit().foregroundStyle(.secondary)
+            } else {
+                Button { selection.clearMarks() } label: {
+                    Label("\(selection.marked.ids.count) selected", systemImage: "xmark.circle.fill")
+                }
+                .buttonStyle(.borderless)
+                .help("Clear selection without deleting clips")
+                .accessibilityLabel("Clear selection of \(selection.marked.ids.count) clips")
+            }
+            Spacer(minLength: 0)
+            if !clips.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    Text("Space to select    ⇧-click for range    ↩ " + (canPaste ? "Paste" : "Copy"))
+                    Text(canPaste ? "↩ Paste" : "↩ Copy")
+                    Color.clear.frame(width: 0)
+                }.font(.callout).foregroundStyle(.secondary)
+            }
+            Button(action: startStack) {
+                Label(selection.stackActive ? "Cancel Stack" : "Start Stack", systemImage: "square.stack")
+            }
+            .disabled(!selection.stackActive && paused && selection.marked.ids.isEmpty)
+            .help(selection.stackActive ? "Cancel the current stack" : "Start a stack (⇧⌘C)")
+            Button(action: close) { Image(systemName: "xmark.circle.fill").font(.title3) }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .accessibilityLabel("Close history").help("Close (Esc)")
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 20).frame(height: 48)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if selection.marked.ids.count > 1 {
+                PastePreview(selection: selection, clips: clips, canPaste: canPaste, paste: paste)
+                    .frame(height: 124)
+            }
+            if clips.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: paused ? "pause.circle" : "doc.on.clipboard").font(.largeTitle)
+                    Text(paused ? "Resume capture in the psst menu" : "Copy text to see it here")
+                }.foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(spacing: 0) {
+                    if selection.search.results.isEmpty {
+                        VStack(spacing: 8) {
+                            Label("No matching clips", systemImage: "magnifyingglass")
+                            Button("Clear filters") { selection.filter(clips, query: "", source: .all) }
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        cards
+                    }
+                    if !selection.marked.ids.isEmpty {
+                        Divider()
+                        OrderList(clips: clips, selection: selection)
+                            .frame(width: 300)
+                    }
+                }
+                .padding(.bottom, 12)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .onChange(of: selection.marked.ids.count > 1, perform: resize)
+    }
+
+    private var sourcePicker: some View {
+        let apps = Set(clips.compactMap(\.source)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return Picker("Source app", selection: Binding(
+            get: { selection.search.source },
+            set: { selection.filter(clips, query: selection.search.query, source: $0) }
+        )) {
+            Text("All apps").tag(HistorySearch.Source.all)
+            ForEach(apps, id: \.self) { app in
+                Text(verbatim: app).tag(HistorySearch.Source.app(app))
+            }
+            if clips.contains(where: { $0.source == nil }) {
+                Text("Unknown app").tag(HistorySearch.Source.unknown)
+            }
+        }
+        .labelsHidden().pickerStyle(.menu).frame(width: 138)
+        .help("Filter by source app")
+    }
+
+    private var cards: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 14) {
+                    ForEach(Array(selection.search.results.enumerated()), id: \.element) { offset, index in
+                        ClipCard(clip: clips[index], focused: selection.index == index,
+                                 position: selection.marked.position(of: clips[index].id),
+                                 quickNumber: offset < 9 ? offset + 1 : nil)
+                            .overlay {
+                                CardClicks { flags, count in
+                                    selection.click(index, in: clips, flags: flags)
+                                    if count == 2 && flags.intersection([.command, .shift]).isEmpty {
+                                        paste()
+                                    }
+                                }
+                            }
+                            .overlay(alignment: .topTrailing) {
+                                Button {
+                                    selection.click(index, in: clips, flags: .command)
+                                } label: {
+                                    OrderBadge(number: selection.marked.position(of: clips[index].id))
+                                        .frame(minWidth: 30, minHeight: 30)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(selection.marked.ids.contains(clips[index].id)
+                                    ? "Remove from selection" : "Add to selection")
+                                .help("Toggle selection (Space)")
+                                .padding(8)
+                            }
+                            .overlay(alignment: .bottomTrailing) {
+                                Button { delete(clips[index].id) } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.borderless)
+                                .help("Delete from history (⌘⌫)")
+                                .accessibilityLabel("Delete from history")
+                                .padding(14)
+                            }
+                            .accessibilityAction(named: "Toggle selection") {
+                                selection.click(index, in: clips, flags: .command)
+                            }
+                            .id(index)
+                    }
+                }.padding(.horizontal, 18).padding(.vertical, 6)
+            }
+            .onChange(of: selection.search.results) { results in
+                if let first = results.first { proxy.scrollTo(first, anchor: .leading) }
+            }
+            .onChange(of: selection.index) { index in
+                if selection.search.results.contains(index) { proxy.scrollTo(index) }
+            }
+            .onChange(of: selection.marked.ids.isEmpty) { empty in
+                if !empty { proxy.scrollTo(selection.index) }
+            }
+        }
+    }
+
+}
+
+private struct OrderBadge: View {
+    let number: Int?
+
+    var body: some View {
+        if let number {
+            Text(String(number)).font(.caption.bold().monospacedDigit())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 5).frame(minWidth: 22, minHeight: 22)
+                .background(Color.accentColor, in: Capsule())
+                .accessibilityLabel("Selection number \(number)")
+        } else {
+            Image(systemName: "plus.circle").font(.system(size: 19))
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+@MainActor
+private enum AppIcons {
+    static let cache = NSCache<NSString, NSImage>()
+
+    static func icon(_ id: String?) -> NSImage? {
+        guard let id else { return nil }
+        if let cached = cache.object(forKey: id as NSString) { return cached }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        let image = NSWorkspace.shared.icon(forFile: url.path)
+        cache.setObject(image, forKey: id as NSString)
+        return image
+    }
+}
+
+private struct ClipCard: View {
+    let clip: Clip
+    let focused: Bool
+    let position: Int?
+    let quickNumber: Int?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 7) {
+                if let icon = AppIcons.icon(clip.bundleID) {
+                    Image(nsImage: icon).resizable().frame(width: 22, height: 22)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "doc.text.fill").frame(width: 22, height: 22)
+                        .foregroundStyle(Color.accentColor)
+                }
+                Text(clip.source ?? "Unknown app").font(.headline).lineLimit(1)
+                Spacer(minLength: 0)
+            }.padding(.trailing, 36)
+            let preview = String(clip.text.prefix(512))
+            Text(verbatim: preview.allSatisfy(\.isWhitespace) ? "(Whitespace)" : preview)
+                .font(.system(size: 15)).lineLimit(5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            HStack {
+                Text(clip.copiedAt, style: .relative).lineLimit(1)
+                Spacer()
+                if let quickNumber {
+                    Text("⌘\(quickNumber)").monospacedDigit().fixedSize()
+                        .padding(.horizontal, 5).padding(.vertical, 2)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                        .help("Quick paste this clip alone")
+                }
+            }.font(.caption).foregroundStyle(.secondary).padding(.trailing, 25)
+        }
+        .padding(14)
+        .frame(width: 246)
+        .background(Color(nsColor: .controlBackgroundColor), in: shape)
+        .shadow(color: .black.opacity(0.09), radius: 3, y: 1)
+        .overlay(shape.fill(Color.accentColor.opacity(position == nil ? 0 : 0.08)))
+        .overlay(shape.strokeBorder(focused || position != nil ? Color.accentColor : .secondary.opacity(0.20),
+                                    lineWidth: focused ? 2.5 : 1))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(position != nil ? .isSelected : [])
+    }
+}
+
+// Read modifiers from the actual click, even if the key is released before mouse-up.
+private struct CardClicks: NSViewRepresentable {
+    let action: (NSEvent.ModifierFlags, Int) -> Void
+
+    final class Surface: NSView {
+        var action: ((NSEvent.ModifierFlags, Int) -> Void)?
+        private var press: NSEvent?
+
+        override func mouseDown(with event: NSEvent) { press = event }
+
+        override func mouseUp(with event: NSEvent) {
+            defer { press = nil }
+            guard let press, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+            action?(press.modifierFlags, press.clickCount)
+        }
+    }
+
+    func makeNSView(context: Context) -> Surface { Surface() }
+    func updateNSView(_ view: Surface, context: Context) { view.action = action }
+}
+
+private struct OrderList: View {
+    let clips: [Clip]
+    @ObservedObject var selection: Selection
+
+    private var focused: UUID? {
+        let id = clips[selection.index].id
+        return selection.marked.ids.contains(id) ? id : nil
+    }
+
+    private var rowSelection: Binding<UUID?> {
+        Binding(get: { focused }, set: { id in
+            if let id { selection.focus(id, in: clips) }
+        })
+    }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text("Paste order").font(.headline)
+                Spacer()
+                Button { selection.marked.reverse() } label: {
+                    Label("Reverse", systemImage: "arrow.up.arrow.down")
+                }
+                .controlSize(.small)
+                .disabled(selection.marked.ids.count < 2)
+            }
+            .padding(.horizontal, 12)
+
+            ScrollViewReader { proxy in
+                List(selection: rowSelection) {
+                    ForEach(selection.marked.ids, id: \.self) { id in
+                        row(id).tag(id).id(id)
+                    }
+                    .onMove { offsets, gap in
+                        guard let source = offsets.first, offsets.count == 1 else { return }
+                        let id = selection.marked.ids[source]
+                        selection.marked.move(from: source, toGap: gap)
+                        selection.focus(id, in: clips)
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .onAppear { if let focused { proxy.scrollTo(focused) } }
+                .onChange(of: focused) { if let id = $0 { proxy.scrollTo(id) } }
+                .onChange(of: selection.marked.ids) { _ in
+                    if let focused { proxy.scrollTo(focused) }
+                }
+            }
+
+            Text("Drag or ⌥↑ / ⌥↓ to move · Delete to remove")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ id: UUID) -> some View {
+        if let clip = clips.first(where: { $0.id == id }),
+           let number = selection.marked.position(of: id) {
+            let preview = clip.text.prefix(120).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            HStack(spacing: 7) {
+                Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
+                OrderBadge(number: number)
+                Text(verbatim: preview.isEmpty ? "(Whitespace)" : preview)
+                    .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                Button { selection.remove(id, in: clips) } label: {
+                    Image(systemName: "xmark.circle")
+                }
+                .buttonStyle(.borderless)
+                .help("Remove from selection")
+                .accessibilityLabel("Remove item \(number) from selection")
+            }
+            .contentShape(Rectangle())
+        }
+    }
+}
+
+private struct PastePreview: View {
+    @ObservedObject var selection: Selection
+    let clips: [Clip]
+    let canPaste: Bool
+    let paste: () -> Void
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        HStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Preview").font(.headline)
+                ScrollView {
+                    Text(verbatim: selection.output(in: clips) ?? "")
+                        .font(.system(.body, design: .monospaced))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                }
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+            }
+            VStack(alignment: .leading, spacing: 7) {
+                Picker("Separator", selection: $selection.separator) {
+                    ForEach(PasteSeparator.allCases, id: \.self) { separator in
+                        Text(separator.rawValue).tag(separator)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: selection.separator) { editing = $0 == .custom }
+                if selection.separator == .custom {
+                    TextField("Text between clips", text: $selection.custom)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($editing)
+                        .onSubmit(paste)
+                }
+                Spacer(minLength: 0)
+                Button(action: paste) {
+                    Label(canPaste ? "Paste All" : "Copy All", systemImage: "doc.on.clipboard")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            .frame(width: 270)
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 14)
+    }
+}
+
+private struct SearchBox: NSViewRepresentable {
+    let clips: [Clip]
+    @ObservedObject var selection: Selection
+
+    final class Field: NSSearchField {
+        var changed: ((String) -> Void)?
+        @objc func updateQuery() { changed?(stringValue) }
+    }
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field()
+        field.placeholderString = "Search history"
+        field.sendsWholeSearchString = false
+        field.sendsSearchStringImmediately = true
+        field.maximumRecents = 0
+        field.target = field
+        field.action = #selector(Field.updateQuery)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        selection.field = field
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        selection.field = field
+        if field.stringValue != selection.search.query { field.stringValue = selection.search.query }
+        field.changed = { [weak selection] query in
+            guard let selection, query != selection.search.query else { return }
+            selection.filter(clips, query: query, source: selection.search.source)
+        }
+    }
+}

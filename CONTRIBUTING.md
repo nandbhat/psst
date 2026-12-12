@@ -1,0 +1,38 @@
+# Contributing to psst
+
+psst is a native macOS clipboard manager. Keep clipboard processing local, preserve memory-only operation and use synthetic text in tests and screenshots.
+
+## Build and test
+
+Use macOS 13 or newer with Apple Command Line Tools and Swift 5.9 or newer. From the project root run
+
+```sh
+swift run HistoryChecks
+./build-app.sh -c release
+open .build/psst.app
+```
+
+The build script generates the app icon, includes the MIT license and signs the bundle locally. The app is ad hoc signed. A rebuild may require renewed Accessibility approval.
+
+The test runner is a Swift executable so it also works with Command Line Tools installations without XCTest. Run `swift run HistoryChecks --integration` in a graphical session for private pasteboard coverage. The checks use synthetic content. Launching the app itself starts monitoring the system clipboard.
+
+## Project map
+
+- `Sources/ClipboardCore` contains history, storage, selection, search and stack behavior.
+- `Sources/psst` contains the menu, shortcut registration, macOS panels and paste delivery.
+- `Tests/ClipboardCoreTests` contains the executable checks. Call new checks from the entry point in `HistoryTests.swift`.
+- `Tools/Icon.swift` generates the app icon with Core Graphics and ImageIO.
+
+## Changes
+
+Start from a branch off main. Keep changes focused and describe the user-visible behavior and verification in your pull request. Add regression checks for new behavior. Include the macOS version and input method when reporting a UI bug. Use only made-up clips in examples. Never attach a real clipboard database or unredacted logs.
+
+Contributions are distributed under the [MIT license](LICENSE).
+
+## Manual checks for panel changes
+
+1. Copy a fictional name, company and email. Open ⇧⌘V. Select cards with the plus buttons in a different order. Verify the badges, order list and combined preview agree.
+2. Search for a single result. Check that Return uses the ordered selection and ⌘1 uses only that result. Repeat with Accessibility disabled and verify manual copy.
+3. Drag a row, reverse the list and start a stack. Paste into a disposable form with ⌘V and Tab. Check focus, repeated values, skip, undo, cancel and the next ordinary paste.
+4. Test light and dark appearances, a narrow window, a second display and a full-screen app. Check keyboard navigation, VoiceOver labels and shortcut conflicts.
+5. With a disposable macOS account, test expiry, app exclusions, relaunch, clearing and switching off local storage. Do not erase personal history for a test.

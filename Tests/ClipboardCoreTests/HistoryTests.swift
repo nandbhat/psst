@@ -1,0 +1,282 @@
+import AppKit
+import ClipboardCore
+
+@MainActor
+final class MemoryClipboard: TextClipboard {
+    var changeCount = 0
+    var writable = true
+    var text: String? { didSet { changeCount += 1 } }
+    var readCount = 0
+    func readText() -> String? { readCount += 1; return text }
+    func writeText(_ value: String) -> Bool {
+        guard writable else { return false }
+        text = value
+        return true
+    }
+}
+
+@MainActor
+@main
+enum HistoryChecks {
+    static func main() throws {
+        try testRetention()
+        testPanel()
+        testSearch()
+        testSelection()
+        testReordering()
+        testSeparators()
+        testPaste()
+        testStack()
+        testStackControls()
+        testHistory()
+        if CommandLine.arguments.contains("--integration") { testExcludedCopies() }
+        print("History checks passed")
+    }
+
+    static func testSelection() {
+        let board = MemoryClipboard()
+        let history = ClipboardHistory(board: board)
+        for value in ["d", "c", "b", "a"] {
+            board.text = value
+            history.poll()
+        }
+        let clips = history.clips
+        let ids = clips.map(\.id)
+        var order = OrderedSelection()
+        precondition(order.text(in: clips, cursor: ids[1]) == "b")
+        order.toggle(ids[2])
+        order.toggle(ids[0])
+        order.toggle(ids[1])
+        precondition(order.text(in: clips, cursor: ids[3]) == "c\na\nb")
+        order.toggle(ids[0])
+        precondition(order.position(of: ids[0]) == nil && order.position(of: ids[1]) == 2)
+        order.toggle(ids[0])
+        precondition(order.position(of: ids[0]) == 3)
+        board.text = "b"
+        history.poll()
+        precondition(order.text(in: history.clips, cursor: ids[3]) == "c\nb\na")
+        precondition(order.text(in: Array(clips.dropFirst()), cursor: ids[3]) == nil)
+
+        var range = OrderedSelection()
+        range.extend(to: ids[1], from: ids[3], visible: ids)
+        precondition(range.ids == [ids[3], ids[2], ids[1]])
+        range.extend(to: ids[0], from: ids[1], visible: ids)
+        precondition(range.ids == Array(ids.reversed()))
+        range = OrderedSelection()
+        range.toggle(ids[1])
+        range.extend(to: ids[3], from: ids[2], visible: ids)
+        precondition(range.ids == [ids[1], ids[2], ids[3]])
+        range.extend(to: ids[0], from: ids[2], visible: [ids[0], ids[2]])
+        precondition(range.ids == [ids[1], ids[2], ids[3], ids[0]])
+
+        let text = range.text(in: clips, cursor: ids[0])
+        precondition(text == "b\nc\nd\na")
+        precondition(history.preparePaste(text!, target: 42) != nil)
+        history.poll()
+        precondition(board.text == text && history.items == ["b", "a", "c", "d"])
+    }
+
+    static func testReordering() {
+        let board = MemoryClipboard()
+        let history = ClipboardHistory(board: board)
+        for value in ["name", "email", "company", "city"] {
+            board.text = value
+            history.poll()
+        }
+        let ids = history.clips.map(\.id)
+        var selection = OrderedSelection()
+        for id in ids { selection.toggle(id) }
+
+        // Exercise every insertion gap including both sides of the dragged row.
+        for source in ids.indices {
+            for gap in 0...ids.count {
+                var dragged = selection
+                dragged.move(from: source, toGap: gap)
+                let destination = gap > source ? gap - 1 : gap
+                precondition(dragged.position(of: ids[source]) == destination + 1)
+                precondition(dragged.ids.filter { $0 != ids[source] } == ids.filter { $0 != ids[source] })
+            }
+        }
+
+        selection.move(ids[0], by: -1)
+        selection.move(ids[3], by: 1)
+        selection.move(from: 0, toGap: 5)
+        selection.move(from: -1, toGap: 0)
+        precondition(selection.ids == ids)
+        selection.move(from: 0, toGap: 4)
+        selection.move(ids[2], by: -1)
+        selection.move(ids[3], by: 1)
+        precondition(selection.ids == [ids[2], ids[1], ids[0], ids[3]])
+        selection.reverse()
+        selection.remove(ids[0])
+        selection.remove(ids[0])
+        precondition(selection.ids == [ids[3], ids[1], ids[2]])
+        precondition(selection.position(of: ids[1]) == 2)
+        let text = selection.text(in: history.clips, cursor: ids[0])
+        precondition(text == "name\ncompany\nemail")
+        precondition(history.preparePaste(text!, target: 42) != nil)
+        history.poll()
+        precondition(board.text == text)
+        for id in selection.ids { selection.remove(id) }
+        selection.reverse()
+        precondition(selection.ids.isEmpty)
+        precondition(history.clips.map(\.id) == ids)
+    }
+
+    static func testSeparators() {
+        let board = MemoryClipboard()
+        let history = ClipboardHistory(board: board)
+        let values = [" A", "B\nC", "🍃 "]
+        for value in values.reversed() {
+            board.text = value
+            history.poll()
+        }
+        let ids = history.clips.map(\.id)
+        var selection = OrderedSelection()
+        let cases: [(PasteSeparator, String)] = [
+            (.newline, "\n"), (.space, " "), (.tab, "\t"), (.comma, ","),
+            (.none, ""), (.custom, " → \\n ")
+        ]
+        precondition(cases.count == PasteSeparator.allCases.count)
+        precondition(PasteSeparator.custom.value(custom: "") == "")
+        for id in ids { selection.toggle(id) }
+        for (option, expected) in cases {
+            let separator = option.value(custom: " → \\n ")
+            let preview = selection.text(in: history.clips, cursor: ids[0], separator: separator)
+            precondition(preview == " A" + expected + "B\nC" + expected + "🍃 ")
+            precondition(history.preparePaste(preview!, target: 42) != nil)
+            history.poll()
+            precondition(board.text == preview && history.items == values)
+        }
+        selection.reverse()
+        selection.remove(ids[1])
+        let revised = PasteSeparator.custom.value(custom: " / ")
+        precondition(selection.text(in: history.clips, cursor: ids[1], separator: revised) == "🍃  /  A")
+        selection.remove(ids[0])
+        precondition(selection.text(in: history.clips, cursor: ids[1], separator: revised) == "🍃 ")
+    }
+
+    static func testPaste() {
+        let board = MemoryClipboard()
+        let history = ClipboardHistory(board: board)
+        board.text = "first"
+        history.poll(source: "Notes")
+        board.text = "second"
+        history.poll(source: "Mail")
+        let original = history.clips
+        var sent: [pid_t] = []
+        func send(_ pid: pid_t) -> Bool {
+            sent.append(pid)
+            return true
+        }
+        func prepare(_ target: pid_t? = 42) -> PendingPaste {
+            guard let paste = history.preparePaste("first", target: target) else {
+                preconditionFailure("Clipboard write failed")
+            }
+            return paste
+        }
+
+        precondition(prepare().finish(frontmost: 42, allowed: false, send: send) == .copied)
+        precondition(board.text == "first")
+        precondition(prepare().finish(frontmost: 43, allowed: true, send: send) == .copied)
+        precondition(prepare(nil).finish(frontmost: nil, allowed: true, send: send) == .copied)
+        precondition(prepare().finish(frontmost: 42, allowed: true) { _ in false } == .copied)
+        precondition(sent.isEmpty)
+        precondition(prepare().finish(frontmost: 42, allowed: true, send: send) == .sent)
+        precondition(sent == [42])
+        history.poll(source: "psst")
+        precondition(history.clips.map(\.id) == original.map(\.id))
+        precondition(history.clips[1].source == "Notes")
+        precondition(history.clips[1].copiedAt == original[1].copiedAt)
+
+        let stale = prepare()
+        board.text = "new copy"
+        precondition(stale.finish(frontmost: 42, allowed: true, send: send) == .clipboardChanged)
+        precondition(sent == [42])
+        history.poll()
+        precondition(history.items == ["new copy", "second", "first"])
+        board.writable = false
+        precondition(history.preparePaste("first", target: 42) == nil)
+    }
+
+    static func testPanel() {
+        precondition(PanelLayout.stackHeight(count: 1) < PanelLayout.stackHeight(count: 3))
+        precondition(PanelLayout.stackHeight(count: 5) == PanelLayout.stackHeight(count: 500))
+        for screen in [CGRect(x: -1920, y: 64, width: 1920, height: 980),
+                       CGRect(x: 0, y: -720, width: 1280, height: 720)] {
+            let frame = PanelLayout.frame(in: screen)
+            precondition(frame.minY == screen.minY + 12)
+            precondition(frame.midX == screen.midX && screen.contains(frame))
+            precondition(frame.height == 252)
+            let expanded = PanelLayout.frame(in: screen, preview: true)
+            precondition(expanded.minY == frame.minY && expanded.height == 376)
+            precondition(screen.contains(expanded))
+        }
+        precondition(PanelLayout.next(0, by: 1, count: 0) == 0)
+        precondition(PanelLayout.next(0, by: -1, count: 3) == 0)
+        precondition(PanelLayout.next(0, by: 1, count: 3) == 1)
+        precondition(PanelLayout.next(2, by: 1, count: 3) == 2)
+    }
+
+    static func testHistory() {
+        let board = MemoryClipboard()
+        func write(_ text: String) { board.text = text }
+        write("before launch")
+        let history = ClipboardHistory(board: board)
+        history.poll()
+        history.togglePause()
+        write("paused")
+        history.poll()
+        write("also paused")
+        history.togglePause()
+        history.poll()
+        write("")
+        history.poll()
+        precondition(history.items == [])
+        for i in 0...100 {
+            write(String(i))
+            history.poll()
+        }
+        precondition(history.items == (1...100).reversed().map(String.init))
+        let old = history.clips[55]
+        write("45")
+        history.poll(source: "Notes")
+        precondition(history.clips[0].id == old.id)
+        precondition(history.clips[0].source == "Notes")
+        precondition(history.clips[0].copiedAt >= old.copiedAt)
+        precondition(history.items.count == 100)
+        precondition(history.items.prefix(2) == ["45", "100"])
+        precondition(history.copy("10"))
+        precondition(board.text == "10")
+        precondition(history.items.first == "10")
+        history.clear()
+        history.poll()
+        precondition(history.items.isEmpty)
+        precondition(board.text == "10")
+    }
+
+    static func testExcludedCopies() {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let history = ClipboardHistory(board: board)
+        history.togglePause()
+        board.clearContents()
+        board.setString("paused", forType: .string)
+        history.togglePause()
+        history.poll()
+        for marker in ["ConcealedType", "TransientType", "AutoGeneratedType"] {
+            board.clearContents()
+            board.setString("ignore", forType: .string)
+            board.setData(Data(), forType: .init("org.nspasteboard." + marker))
+            history.poll()
+        }
+        board.clearContents()
+        board.setString("", forType: .string)
+        history.poll()
+        precondition(history.items.isEmpty)
+        board.clearContents()
+        board.setString("  hello\n🌏", forType: .string)
+        history.poll()
+        precondition(history.items == ["  hello\n🌏"])
+    }
+}

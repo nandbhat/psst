@@ -1,0 +1,14 @@
+name: macOS checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: swift run HistoryChecks
+      - run: ./build-app.sh -c release
+      - run: plutil -lint .build/psst.app/Contents/Info.plist
