@@ -1,0 +1,89 @@
+// Compiled alongside HistoryPanel.swift by profile.sh. Never touch the system clipboard.
+import Darwin
+import QuartzCore
+
+@MainActor
+private final class SampleBoard: TextClipboard {
+    var changeCount = 0
+    var value: ClipContent?
+    func readContent(limit: Int) -> ClipContent? { value }
+    func writeContent(_ content: ClipContent) -> Bool {
+        value = content
+        changeCount += 1
+        return true
+    }
+}
+
+@main
+private enum Profile {
+    static func footprint() -> Double {
+        var info = rusage_info_v2()
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(getpid(), RUSAGE_INFO_V2, $0)
+            }
+        }
+        precondition(status == 0)
+        return Double(info.ri_phys_footprint) / 1_000_000
+    }
+
+    static func cpuSeconds() -> Double {
+        var info = rusage()
+        precondition(getrusage(RUSAGE_SELF, &info) == 0)
+        return Double(info.ru_utime.tv_sec + info.ru_stime.tv_sec)
+            + Double(info.ru_utime.tv_usec + info.ru_stime.tv_usec) / 1e6
+    }
+
+    @MainActor static func main() {
+        let board = SampleBoard()
+        let history = ClipboardHistory(board: board)
+        for i in 0..<100 {
+            _ = board.writeContent(ClipContent("Record \(i) " + String(repeating: "Northwind Studio customer record ", count: 30)))
+            history.poll(source: "Notes")
+        }
+        precondition(history.clips.count == 100)
+        let panel = HistoryPanel()
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        panel.setFrame(PanelLayout.frame(in: screen), display: false)
+        print(String(format: "Before layout %.2f MB", footprint()))
+        var samples = [Double]()
+        for _ in 0...30 {
+            autoreleasepool {
+                let start = CACurrentMediaTime()
+                let selection = Selection()
+                selection.filter(history.clips, query: "", source: .all)
+                let strip = HistoryStrip(clips: history.clips, boards: [], persistent: false,
+                    organize: { _ in }, paused: false, selection: selection, canPaste: true,
+                    paste: {}, delete: { _ in }, startStack: {}, close: {}, resize: { _, _ in })
+                let host = NSHostingView(rootView: strip)
+                host.sizingOptions = []
+                panel.contentView = host
+                host.layoutSubtreeIfNeeded()
+                samples.append((CACurrentMediaTime() - start) * 1000)
+                precondition(selection.field != nil && host.bounds.width > 0)
+                panel.contentView = nil
+            }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        let first = samples.removeFirst()
+        samples.sort()
+        print(String(format: "Offscreen layout first %.2f ms, warm median %.2f ms, p95 %.2f ms",
+                     first, (samples[14] + samples[15]) / 2, samples[28]))
+        let schedule = CaptureSchedule()
+        let interval = schedule.interval(at: ProcessInfo.processInfo.systemUptime, collecting: false)
+        let timer = Timer(timeInterval: interval, repeats: true) { _ in
+            MainActor.assumeIsolated { _ = history.poll() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        print(String(format: "Closed panel %.2f MB, sampling 60 s", footprint()))
+        fflush(stdout)
+        let start = CACurrentMediaTime()
+        let cpu = cpuSeconds()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 60))
+        let usage = 100 * (cpuSeconds() - cpu) / (CACurrentMediaTime() - start)
+        timer.invalidate()
+        print(String(format: "Idle %.3f%% CPU, %.2f MB physical footprint", usage, footprint()))
+        withExtendedLifetime(panel) {}
+    }
+}

@@ -20,6 +20,11 @@ The test runner is a Swift executable so it also works with Command Line Tools i
 
 Run `swift run -c release HistoryChecks --benchmark` for median and 95th percentile timings over 100 iterations with synthetic clips. This isolates search, selection and capture logic. It excludes the system clipboard, polling delay, rendering and delivery to another app.
 
+Run `./profile.sh` for an optimized, offscreen measurement of the history panel with 100 synthetic text clips. It builds a separate executable, leaves your clipboard alone and takes about a minute plus compilation. Run several times to see first-layout variation.
+
+- The first sample and 30 warm samples time selection setup through synchronous layout at a simulated 1440 × 900 display size. They exclude shortcut dispatch, panel creation, app icon lookup, drawing and display presentation.
+- After closing the panel, the tool samples process CPU over 60 seconds and reports the final physical footprint in decimal MB. It polls an in-memory clipboard at the normal idle interval. This excludes system pasteboard calls, global shortcuts and menu bar services.
+
 For the [roadmap targets](ROADMAP.md), record the Mac model, OS and build. Measure the first opening separately from repeated openings. Use a timed screen recording for shortcut to first usable frame and typing to updated results. Check idle CPU and memory over a minute in Activity Monitor with the panel closed and 100 text clips in memory. When testing capture latency, time from a synthetic clipboard write to its appearance in history before invoking any command that forces a poll.
 
 ## Project map

@@ -13,6 +13,10 @@ Freeze new features while we verify the everyday workflow. A change should make 
 
 These are targets. Polling runs every 400 ms when idle and every 50 ms while collecting a stack or within 1.5 seconds of a captured copy. Opening history checks immediately. The first copy after idle can still exceed the latency target. Measure actual latency, missed copies and CPU use during bursts and at idle.
 
+### Offscreen baseline
+
+On macOS 27.0.1 arm64, five fresh [profile runs](CONTRIBUTING.md#measuring-the-essentials) gave first layouts of 155, 69, 55, 57 and 54 ms. Warm medians ranged from 23 to 25 ms. One 60-second idle sample averaged 0.020% CPU and ended at 21.3 MB physical footprint. These numbers describe the synthetic test process. The full app still needs a live desktop measurement, especially for first opening.
+
 ## The first workflow to test
 
 Copy a name, an email address and a company. Open psst with ⇧⌘V. Select company, name and email, in that order. Each card shows its position. Move email to second place. Start a stack with ⇧⌘C. In a form, press ⌘V, Tab, ⌘V, Tab, ⌘V. The fields should contain company, email and name. The next ⌘V should behave normally.
