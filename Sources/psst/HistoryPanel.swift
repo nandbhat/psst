@@ -411,6 +411,16 @@ private struct HistoryStrip: View {
     let resize: (Bool, Bool) -> Void
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var glass: some View {
+        let dark = scheme == .dark
+        let base = dark ? Color(red: 0.06, green: 0.055, blue: 0.11) : Color.white
+        return PanelGlass()
+            .overlay(base.opacity(reduceTransparency ? 1 : (dark ? 0.36 : 0.32)))
+            .overlay(LinearGradient(colors: [.white.opacity(dark ? 0.07 : 0.28), .clear],
+                                    startPoint: .top, endPoint: .bottom))
+    }
 
     private var header: some View {
         HStack(spacing: 10) {
@@ -482,7 +492,7 @@ private struct HistoryStrip: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(PanelGlass().overlay(scheme == .dark ? Color.black.opacity(0.40) : Color.white.opacity(0.38)))
+        .background(glass)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .strokeBorder(.white.opacity(0.15)).allowsHitTesting(false))
@@ -596,26 +606,11 @@ private struct HistoryStrip: View {
                                     }
                                 }
                             }
-                            .overlay(alignment: .topTrailing) {
-                                Button {
-                                    selection.click(index, in: clips, flags: .command)
-                                } label: {
-                                    OrderBadge(number: selection.marked.position(of: clips[index].id), onHeader: true)
-                                        .frame(minWidth: 30, minHeight: 30)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(selection.marked.position(of: clips[index].id).map {
-                                    "Remove item \($0) from selection"
-                                } ?? "Add to selection")
-                                .help("Toggle selection (Space)")
-                                .padding(8)
-                            }
-                            .overlay(alignment: .bottomTrailing) {
-                                ClipMenu(clip: clips[index], boards: boards, perform: organize) {
-                                    delete(clips[index].id)
-                                }.padding(12)
-                            }
+                            .modifier(CardControls(clip: clips[index], boards: boards,
+                                focused: selection.index == index,
+                                number: selection.marked.position(of: clips[index].id),
+                                toggle: { selection.click(index, in: clips, flags: .command) },
+                                organize: organize, delete: { delete(clips[index].id) }))
                             .accessibilityAction(named: "Toggle selection") {
                                 selection.click(index, in: clips, flags: .command)
                             }
@@ -635,6 +630,61 @@ private struct HistoryStrip: View {
         }
     }
 
+}
+
+private struct CardControls: ViewModifier {
+    private final class Hover: ObservableObject {
+        @Published var inside = false
+    }
+
+    @StateObject private var hover = Hover()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    let clip: Clip
+    let boards: [String]
+    let focused: Bool
+    let number: Int?
+    let toggle: () -> Void
+    let organize: (LibraryAction) -> Void
+    let delete: () -> Void
+
+    func body(content: Content) -> some View {
+        let visible = focused || hover.inside || voiceOver
+        return content
+            .overlay(alignment: .topTrailing) {
+                Button(action: toggle) {
+                    OrderBadge(number: number, onHeader: true)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(MarkButtonStyle())
+                .accessibilityLabel(number.map { "Remove item \($0) from selection" } ?? "Add to selection")
+                .help("Toggle selection (Space)")
+                .padding(8)
+                .opacity(visible || number != nil ? 1 : 0)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                ClipMenu(clip: clip, boards: boards, perform: organize, delete: delete)
+                    .padding(12)
+                    .opacity(visible ? 1 : 0)
+            }
+            .offset(y: hover.inside && !reduceMotion ? -2 : 0)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: hover.inside)
+            .onHover { hover.inside = $0 }
+            .onDisappear { hover.inside = false }
+    }
+}
+
+private struct MarkButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.72 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.84 : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.21, dampingFraction: 0.72),
+                       value: configuration.isPressed)
+    }
 }
 
 private struct OrderBadge: View {
@@ -664,15 +714,31 @@ private struct OrderBadge: View {
 
 @MainActor
 private enum AppIcons {
-    static let cache = NSCache<NSString, NSImage>()
+    final class Style {
+        let icon: NSImage
+        let tint: Color?
 
-    static func icon(_ id: String?) -> NSImage? {
+        init(icon: NSImage) {
+            self.icon = icon
+            var sample = CGRect(x: 0, y: 0, width: 32, height: 32)
+            tint = icon.cgImage(forProposedRect: &sample, context: nil, hints: nil)
+                .flatMap(IconTint.color).map { Color(nsColor: $0) }
+        }
+    }
+
+    static let cache: NSCache<NSString, Style> = {
+        let cache = NSCache<NSString, Style>()
+        cache.countLimit = 64
+        return cache
+    }()
+
+    static func style(_ id: String?) -> Style? {
         guard let id else { return nil }
         if let cached = cache.object(forKey: id as NSString) { return cached }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
-        let image = NSWorkspace.shared.icon(forFile: url.path)
-        cache.setObject(image, forKey: id as NSString)
-        return image
+        let style = Style(icon: NSWorkspace.shared.icon(forFile: url.path))
+        cache.setObject(style, forKey: id as NSString)
+        return style
     }
 }
 
@@ -717,8 +783,11 @@ private struct ClipCard: View {
     let position: Int?
     let quickNumber: Int?
 
-    private var tint: Color {
-        if clip.details.snippet { return Color(red: 0.78, green: 0.32, blue: 0.06) }
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var fallbackTint: Color {
+        if clip.details.snippet { return Color(red: 0.73, green: 0.31, blue: 0.04) }
         switch clip.content.kind {
         case .image: return Color(red: 0.55, green: 0.29, blue: 0.76)
         case .link: return Color(red: 0.04, green: 0.47, blue: 0.46)
@@ -729,10 +798,12 @@ private struct ClipCard: View {
     }
 
     var body: some View {
+        let app = AppIcons.style(clip.bundleID)
+        let tint = app?.tint ?? fallbackTint
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
-                if let icon = AppIcons.icon(clip.bundleID) {
+                if let icon = app?.icon {
                     Image(nsImage: icon).resizable().frame(width: 19, height: 19)
                         .accessibilityHidden(true)
                 }
@@ -742,20 +813,19 @@ private struct ClipCard: View {
                         .accessibilityLabel(clip.details.favorite ? "Favorite" : "Pinned")
                 }
                 Text(verbatim: clip.details.title ?? clip.source ?? clip.content.kind.rawValue)
-                    .font(.headline).lineLimit(1)
+                    .font(.system(size: 14, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(.white)
-            .padding(.leading, 14).padding(.trailing, 44)
-            .frame(height: 46).background(tint)
+            .padding(.leading, 16).padding(.trailing, 44)
+            .frame(height: 48)
+            .background(LinearGradient(colors: [.clear, .black.opacity(0.10)],
+                                       startPoint: .leading, endPoint: .trailing).background(tint))
             VStack(alignment: .leading, spacing: 8) {
-                if let url = clip.url, url != clip.text {
-                    Text(verbatim: String(url.prefix(256))).font(.caption)
-                        .lineLimit(1).truncationMode(.middle).foregroundStyle(Color.accentColor)
-                }
                 if let image = clip.image {
                     CardThumbnail(image: image)
                         .id(clip.id)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
                         .accessibilityLabel(clip.text)
                 } else {
                     HStack(alignment: .top) {
@@ -764,8 +834,16 @@ private struct ClipCard: View {
                                 .foregroundStyle(Color.accentColor)
                         }
                         let preview = String(clip.text.prefix(512))
-                        Text(verbatim: preview.allSatisfy(\.isWhitespace) ? "(Whitespace)" : preview)
-                            .font(.system(size: 15, design: clip.details.snippet ? .monospaced : .default)).lineLimit(7)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verbatim: preview.allSatisfy(\.isWhitespace) ? "(Whitespace)" : preview)
+                                .font(.system(size: clip.details.snippet ? 14 : 15,
+                                              design: clip.details.snippet ? .monospaced : .default))
+                                .lineSpacing(2).lineLimit(7)
+                            if let url = clip.url, url != clip.text {
+                                Text(verbatim: String(url.prefix(256))).font(.callout)
+                                    .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                            }
+                        }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 HStack {
@@ -774,7 +852,7 @@ private struct ClipCard: View {
                     } else if let files = clip.files {
                         Text(files.count == 1 ? "1 item" : "\(files.count) items")
                     } else if clip.url != nil {
-                        Label("Link", systemImage: "link").foregroundStyle(Color.accentColor)
+                        Label("Link", systemImage: "link")
                     } else if clip.content.isRich {
                         Label("Rich text", systemImage: "textformat")
                     }
@@ -784,13 +862,16 @@ private struct ClipCard: View {
                         Text("⌘\(quickNumber)").monospacedDigit().fixedSize()
                             .help("Quick paste this clip alone")
                     }
-                }.font(.caption).foregroundStyle(.secondary).padding(.trailing, 25)
+                }.font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).padding(.trailing, 24)
             }
-            .padding(.horizontal, 14).padding(.vertical, 12)
+            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
         }
         .frame(width: 232)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .background(scheme == .dark ? Color(red: 0.145, green: 0.145, blue: 0.17) : .white)
         .clipShape(shape)
+        .shadow(color: .black.opacity(scheme == .dark ? 0.19 : 0.09), radius: 5, y: 2)
+        .overlay(shape.fill(tint.opacity(position == nil ? 0 : 0.07)).allowsHitTesting(false))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: position != nil)
         .overlay(shape.strokeBorder(.white.opacity(0.09)))
         .overlay(shape.inset(by: -2).stroke(Color.accentColor.opacity(focused ? 1 : 0), lineWidth: 3))
         .contentShape(Rectangle())

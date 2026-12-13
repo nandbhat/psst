@@ -48,6 +48,7 @@ enum HistoryChecks {
         try testMedia()
         try testLibrary()
         testPanel()
+        testIconTint()
         testSearch()
         testSelection()
         testReordering()

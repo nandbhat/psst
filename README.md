@@ -4,9 +4,9 @@ A local-only clipboard manager for macOS. Arrange text, links, images and file r
 
 [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md)
 
-![Clipboard panel with library tabs and color-coded preview cards](Docs/cards.png)
+![Clipboard panel with library tabs and color-coded preview cards](Docs/psst-dark.png)
 
-The header color groups clips by type. Use the tabs to switch collections, or start typing to search.
+Card colors come from the source app’s icon. If the icon is missing, neutral or multicolored with no dominant hue, psst uses the clip type. Use the tabs to switch collections, or start typing to search.
 
 ## Run
 
@@ -34,7 +34,7 @@ Press ⇧⌘V or choose Open History in the menu. The panel appears at the botto
 
 Use the tabs or the **+** menu in the panel header to open Favorites, Snippets or any pinboard. The menu includes all boards when space is limited. Search matches clip names and contents in the current view. Ordered selections stay intact when you switch views.
 
-- Open a card’s **…** menu to rename it, add it to Favorites or toggle its membership in one or more pinboards. ⌘D toggles the focused favorite. Renaming changes the label only. Leave the name empty to reset it.
+- Hover over a card or focus it with the arrow keys. Open its **…** menu to rename it, add it to Favorites or toggle its membership in one or more pinboards. ⌘D toggles the focused favorite. Renaming changes the label only. Leave the name empty to reset it.
 - Choose **New Pinboard** in the **+** menu or **Pin to New Board** on a card. Open a board to rename or delete it. Deleting a board removes its memberships. Clips that lose their last pin immediately become subject to normal history limits and expiry.
 - Press **⌘N** in the panel for a new plain-text snippet. Use the card menu to save a separate snippet from a text clip or edit an existing snippet. Press **⌘Return** to save or Escape to cancel. A saved copy is independent of the original, including when you later exclude its source app.
 - Favorites, snippets and clips on any board are pinned. Renaming alone does not pin a clip. **Clear Unpinned History** leaves pins and board names intact. **Clear History Including Pins** asks for confirmation before removing everything, including empty boards and stack undo.
@@ -72,7 +72,7 @@ Open ⇧⌘V and start typing, or press ⌘F to select the search field. Search 
 
 ![Three numbered clips in a custom paste order](Docs/order.png)
 
-Click the + on each card in the order you want. You can also ⌘-click, or navigate with ← and → and press Space to toggle each card. Numbered badges show the paste order. The outline shows keyboard focus. Moving focus leaves the numbers intact.
+Hover over each card and click **+** in the order you want. You can also ⌘-click, or navigate with ← and → and press Space to toggle each card. Numbered badges show the paste order. The outline shows keyboard focus. Moving focus leaves the numbers intact.
 
 - Shift-click to add a range in either direction from the last toggled card, or from the cursor if there is no anchor. Already numbered cards keep their positions.
 - Toggle a numbered card off to close the gap. Toggle it on again to append it.
