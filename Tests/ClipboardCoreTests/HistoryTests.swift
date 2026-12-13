@@ -237,9 +237,9 @@ enum HistoryChecks {
             let frame = PanelLayout.frame(in: screen)
             precondition(frame.minY == screen.minY + 12)
             precondition(frame.midX == screen.midX && screen.contains(frame))
-            precondition(frame.height == 252)
+            precondition(frame.height == 308)
             let expanded = PanelLayout.frame(in: screen, preview: true)
-            precondition(expanded.minY == frame.minY && expanded.height == 376)
+            precondition(expanded.minY == frame.minY && expanded.height == 432)
             precondition(screen.contains(expanded))
             for x in [screen.minX, screen.maxX - 352] {
                 for y in [screen.minY, screen.maxY - 324] {

@@ -385,6 +385,17 @@ final class HistoryPanel: NSPanel {
     }
 }
 
+private struct PanelGlass: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let glass = NSVisualEffectView()
+        glass.material = .hudWindow
+        glass.blendingMode = .behindWindow
+        glass.state = .active
+        return glass
+    }
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
 private struct HistoryStrip: View {
     var clips: [Clip]
     var boards: [String]
@@ -399,63 +410,66 @@ private struct HistoryStrip: View {
     let close: () -> Void
     let resize: (Bool, Bool) -> Void
 
+    @Environment(\.colorScheme) private var scheme
+
     private var header: some View {
         HStack(spacing: 10) {
             if paused {
-                Label("Paused", systemImage: "pause.circle.fill")
-                    .foregroundStyle(.secondary)
+                Image(systemName: "pause.circle.fill").help("Capture paused")
+                    .accessibilityLabel("Capture paused")
             }
+            SearchBox(clips: clips, selection: selection)
+                .frame(minWidth: 90, idealWidth: 170, maxWidth: 190)
+            if let title = selection.search.filterSummary {
+                Button {
+                    selection.filter(clips, query: selection.search.query, source: .all)
+                } label: {
+                    Label(title, systemImage: "xmark.circle.fill")
+                }
+                .frame(maxWidth: 150).help("Clear filters")
+            }
+            Spacer(minLength: 0)
             LibraryPicker(boards: boards, scope: selection.search.scope, choose: { scope in
                 selection.filter(clips, query: "", source: .all, scope: scope)
             }, perform: organize)
-            SearchBox(clips: clips, selection: selection)
-                .frame(minWidth: 100, idealWidth: 230, maxWidth: 300)
-            filters
-            Button {
-                selection.field?.window?.makeFirstResponder(nil)
-                selection.inspecting.toggle()
-            } label: {
-                Image(systemName: selection.inspecting ? "eye.slash" : "eye")
-            }
-            .disabled(!selection.search.results.contains(selection.index))
-            .accessibilityLabel("Toggle preview").help("Quick Look (⌘Y)")
             Spacer(minLength: 0)
-            if !selection.marked.ids.isEmpty {
+            actions
+        }
+        .buttonStyle(.plain)
+        .lineLimit(1)
+        .padding(.horizontal, 22).frame(height: 52)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 16) {
+            let count = selection.marked.ids.count
+            if count > 0 {
                 Button { selection.clearMarks() } label: {
-                    Label("\(selection.marked.ids.count) selected", systemImage: "xmark.circle.fill")
+                    Label("\(count) selected", systemImage: "xmark.circle.fill")
                 }
-                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
                 .help("Clear selection without deleting clips")
-                .accessibilityLabel("Clear selection of \(selection.marked.ids.count) clips")
-            } else if !selection.search.results.isEmpty && !selection.inspecting {
-                ViewThatFits(in: .horizontal) {
-                    Text("Space to select")
-                    Color.clear.frame(width: 0)
-                }.font(.callout).foregroundStyle(.secondary)
+                .accessibilityLabel(count == 1 ? "Clear selection of 1 clip" : "Clear selection of \(count) clips")
             }
-            if selection.stackActive || !selection.marked.ids.isEmpty {
+            if selection.stackActive || count > 0 {
                 Button(action: startStack) {
                     Label(selection.stackActive ? "Cancel Stack" : "Start Stack", systemImage: "square.stack")
                 }
                 .help(selection.stackActive ? "Cancel the current stack" : "Start a stack (⇧⌘C)")
             }
-            if selection.marked.ids.count < 2 &&
-                (!selection.marked.ids.isEmpty || selection.search.results.contains(selection.index)) {
+            if count < 2 && (count > 0 || selection.search.results.contains(selection.index)) {
                 Button(action: paste) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Text(canPaste ? "Paste" : "Copy")
                         Image(systemName: "return").imageScale(.small).accessibilityHidden(true)
                     }
                 }
-                .buttonStyle(.borderedProminent)
                 .help(canPaste ? "Paste (Return) · Plain text (⇧Return)" : "Copy (Return) · Plain text (⇧Return)")
             }
-            Button(action: close) { Image(systemName: "xmark.circle.fill").font(.title3) }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-                .accessibilityLabel("Close history").help("Close (Esc)")
+            options
         }
-        .lineLimit(1)
-        .padding(.horizontal, 16).frame(height: 48)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(minWidth: selection.marked.ids.isEmpty ? 190 : nil, alignment: .trailing)
     }
 
     var body: some View {
@@ -468,7 +482,10 @@ private struct HistoryStrip: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .background(PanelGlass().overlay(scheme == .dark ? Color.black.opacity(0.40) : Color.white.opacity(0.38)))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .strokeBorder(.white.opacity(0.15)).allowsHitTesting(false))
         .onChange(of: selection.marked.ids.count > 1) { resize($0, selection.inspecting || selection.draft != nil) }
         .onChange(of: selection.inspecting || selection.draft != nil) { resize(selection.marked.ids.count > 1, $0) }
     }
@@ -513,10 +530,16 @@ private struct HistoryStrip: View {
         }
     }
 
-    private var filters: some View {
+    private var options: some View {
         let search = selection.search
         let title = search.filterSummary
         return Menu {
+            Button(selection.inspecting ? "Close Preview" : "Quick Look") {
+                selection.field?.window?.makeFirstResponder(nil)
+                selection.inspecting.toggle()
+            }
+            .disabled(!selection.search.results.contains(selection.index))
+            Divider()
             sourcePicker
             Picker("Type", selection: Binding(
                 get: { selection.search.kind },
@@ -531,14 +554,13 @@ private struct HistoryStrip: View {
                 Divider()
                 Button("Clear filters") { selection.filter(clips, query: search.query, source: .all) }
             }
+            Divider()
+            Button("Close History", action: close)
         } label: {
-            Label(title ?? "Filter", systemImage: title == nil
-                  ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Image(systemName: "ellipsis").font(.headline)
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: title == nil ? 78 : 185)
-        .help(title ?? "Filter by source app or content type")
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24)
+        .accessibilityLabel("History options").help("Quick Look, filters and close")
     }
 
     private var sourcePicker: some View {
@@ -561,7 +583,7 @@ private struct HistoryStrip: View {
     private var cards: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 14) {
+                LazyHStack(spacing: 18) {
                     ForEach(Array(selection.search.results.enumerated()), id: \.element) { offset, index in
                         ClipCard(clip: clips[index], focused: selection.index == index,
                                  position: selection.marked.position(of: clips[index].id),
@@ -578,7 +600,7 @@ private struct HistoryStrip: View {
                                 Button {
                                     selection.click(index, in: clips, flags: .command)
                                 } label: {
-                                    OrderBadge(number: selection.marked.position(of: clips[index].id))
+                                    OrderBadge(number: selection.marked.position(of: clips[index].id), onHeader: true)
                                         .frame(minWidth: 30, minHeight: 30)
                                         .contentShape(Rectangle())
                                 }
@@ -599,7 +621,7 @@ private struct HistoryStrip: View {
                             }
                             .id(index)
                     }
-                }.padding(.horizontal, 18).padding(.vertical, 6)
+                }.padding(.horizontal, 22).padding(.vertical, 6)
             }
             .onChange(of: selection.search.results) { results in
                 if let first = results.first { proxy.scrollTo(first, anchor: .leading) }
@@ -618,20 +640,21 @@ private struct HistoryStrip: View {
 private struct OrderBadge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let number: Int?
+    var onHeader = false
 
     var body: some View {
         ZStack {
             if let number {
                 Text(String(number)).font(.caption.bold().monospacedDigit())
                     .contentTransition(reduceMotion ? .identity : .numericText())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(onHeader ? Color.black : .white)
                     .padding(.horizontal, 5).frame(minWidth: 22, minHeight: 22)
-                    .background(Color.accentColor, in: Capsule())
+                    .background(onHeader ? Color.white : .accentColor, in: Capsule())
                     .accessibilityLabel("Selection number \(number)")
                     .transition(.scale(scale: 0.82).combined(with: .opacity))
             } else {
                 Image(systemName: "plus.circle").font(.system(size: 19))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(onHeader ? Color.white.opacity(0.88) : .secondary)
                     .transition(.opacity)
             }
         }
@@ -694,71 +717,82 @@ private struct ClipCard: View {
     let position: Int?
     let quickNumber: Int?
 
+    private var tint: Color {
+        if clip.details.snippet { return Color(red: 0.78, green: 0.32, blue: 0.06) }
+        switch clip.content.kind {
+        case .image: return Color(red: 0.55, green: 0.29, blue: 0.76)
+        case .link: return Color(red: 0.04, green: 0.47, blue: 0.46)
+        case .files: return Color(red: 0.24, green: 0.37, blue: 0.76)
+        case .rich: return Color(red: 0.72, green: 0.24, blue: 0.39)
+        case .text: return Color(red: 0.24, green: 0.32, blue: 0.46)
+        }
+    }
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        VStack(alignment: .leading, spacing: 9) {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
                 if let icon = AppIcons.icon(clip.bundleID) {
-                    Image(nsImage: icon).resizable().frame(width: 22, height: 22)
+                    Image(nsImage: icon).resizable().frame(width: 19, height: 19)
                         .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "doc.text.fill").frame(width: 22, height: 22)
-                        .foregroundStyle(Color.accentColor)
                 }
                 if clip.pinned {
                     Image(systemName: clip.details.favorite ? "star.fill" : "pin.fill")
-                        .foregroundStyle(clip.details.favorite ? Color.orange : Color.accentColor)
+                        .imageScale(.small)
                         .accessibilityLabel(clip.details.favorite ? "Favorite" : "Pinned")
                 }
-                Text(verbatim: clip.details.title ?? clip.source ?? "Unknown app").font(.headline).lineLimit(1)
+                Text(verbatim: clip.details.title ?? clip.source ?? clip.content.kind.rawValue)
+                    .font(.headline).lineLimit(1)
                 Spacer(minLength: 0)
-            }.padding(.trailing, 36)
-            if let url = clip.url, url != clip.text {
-                Text(verbatim: String(url.prefix(256))).font(.caption)
-                    .lineLimit(1).truncationMode(.middle).foregroundStyle(Color.accentColor)
             }
-            if let image = clip.image {
-                CardThumbnail(image: image)
-                    .id(clip.id)
-                    .accessibilityLabel(clip.text)
-            } else {
-                HStack(alignment: .top) {
-                    if clip.files != nil {
-                        Image(systemName: clip.files?.first?.hasDirectoryPath == true ? "folder.fill" : "doc.fill")
-                            .foregroundStyle(Color.accentColor)
-                    }
-                    let preview = String(clip.text.prefix(512))
-                    Text(verbatim: preview.allSatisfy(\.isWhitespace) ? "(Whitespace)" : preview)
-                        .font(.system(size: 15)).lineLimit(5)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            HStack {
+            .foregroundStyle(.white)
+            .padding(.leading, 14).padding(.trailing, 44)
+            .frame(height: 46).background(tint)
+            VStack(alignment: .leading, spacing: 8) {
+                if let url = clip.url, url != clip.text {
+                    Text(verbatim: String(url.prefix(256))).font(.caption)
+                        .lineLimit(1).truncationMode(.middle).foregroundStyle(Color.accentColor)
+                }
                 if let image = clip.image {
-                    Text(verbatim: "\(image.width) × \(image.height)").lineLimit(1)
-                } else if let files = clip.files {
-                    Text(files.count == 1 ? "1 item" : "\(files.count) items")
-                } else if clip.url != nil {
-                    Label("Link", systemImage: "link").foregroundStyle(Color.accentColor)
-                } else if clip.content.isRich {
-                    Label("Rich text", systemImage: "textformat")
+                    CardThumbnail(image: image)
+                        .id(clip.id)
+                        .accessibilityLabel(clip.text)
+                } else {
+                    HStack(alignment: .top) {
+                        if clip.files != nil {
+                            Image(systemName: clip.files?.first?.hasDirectoryPath == true ? "folder.fill" : "doc.fill")
+                                .foregroundStyle(Color.accentColor)
+                        }
+                        let preview = String(clip.text.prefix(512))
+                        Text(verbatim: preview.allSatisfy(\.isWhitespace) ? "(Whitespace)" : preview)
+                            .font(.system(size: 15, design: clip.details.snippet ? .monospaced : .default)).lineLimit(7)
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
-                Text(clip.copiedAt, style: .relative).lineLimit(1)
-                Spacer()
-                if let quickNumber {
-                    Text("⌘\(quickNumber)").monospacedDigit().fixedSize()
-                        .padding(.horizontal, 5).padding(.vertical, 2)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
-                        .help("Quick paste this clip alone")
-                }
-            }.font(.caption).foregroundStyle(.secondary).padding(.trailing, 25)
+                HStack {
+                    if let image = clip.image {
+                        Text(verbatim: "\(image.width) × \(image.height)").lineLimit(1)
+                    } else if let files = clip.files {
+                        Text(files.count == 1 ? "1 item" : "\(files.count) items")
+                    } else if clip.url != nil {
+                        Label("Link", systemImage: "link").foregroundStyle(Color.accentColor)
+                    } else if clip.content.isRich {
+                        Label("Rich text", systemImage: "textformat")
+                    }
+                    Text(clip.copiedAt, style: .relative).lineLimit(1)
+                    Spacer()
+                    if let quickNumber {
+                        Text("⌘\(quickNumber)").monospacedDigit().fixedSize()
+                            .help("Quick paste this clip alone")
+                    }
+                }.font(.caption).foregroundStyle(.secondary).padding(.trailing, 25)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
         }
-        .padding(14)
-        .frame(width: 246)
-        .background(Color(nsColor: .controlBackgroundColor), in: shape)
-        .shadow(color: .black.opacity(0.09), radius: 3, y: 1)
-        .overlay(shape.fill(Color.accentColor.opacity(position == nil ? 0 : 0.08)))
-        .overlay(shape.strokeBorder(focused || position != nil ? Color.accentColor : .secondary.opacity(0.20),
-                                    lineWidth: focused ? 2.5 : 1))
+        .frame(width: 232)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(.white.opacity(0.09)))
+        .overlay(shape.inset(by: -2).stroke(Color.accentColor.opacity(focused ? 1 : 0), lineWidth: 3))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(position != nil ? .isSelected : [])
@@ -920,7 +954,10 @@ private struct SearchBox: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
-        field.placeholderString = "Search history"
+        field.placeholderString = "Search"
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
         field.sendsWholeSearchString = false
         field.sendsSearchStringImmediately = true
         field.maximumRecents = 0

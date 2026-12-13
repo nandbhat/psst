@@ -4,9 +4,9 @@ A local-only clipboard manager for macOS. Arrange text, links, images and file r
 
 [MIT license](LICENSE) · [Contributing](CONTRIBUTING.md) · [Roadmap](ROADMAP.md)
 
-![Light and dark card previews with a custom paste order](Docs/cards.png)
+![Clipboard panel with library tabs and color-coded preview cards](Docs/cards.png)
 
-The sample cards show how the numbers work. Paste Stack inserts Northwind Studio first, Mira Chen second and the email address third. The ⌘ numbers along the bottom are shortcuts for individual clips.
+The header color groups clips by type. Use the tabs to switch collections, or start typing to search.
 
 ## Run
 
@@ -32,10 +32,10 @@ Press ⇧⌘V or choose Open History in the menu. The panel appears at the botto
 
 ![Sample library cards with a saved sign-off, a favorite email and a named company clip](Docs/library.png)
 
-Use the **History** menu in the clipboard panel to open Favorites, Snippets or a named board. Search matches clip names and contents in the current view. Ordered selections stay intact when you switch views.
+Use the tabs or the **+** menu in the panel header to open Favorites, Snippets or any pinboard. The menu includes all boards when space is limited. Search matches clip names and contents in the current view. Ordered selections stay intact when you switch views.
 
 - Open a card’s **…** menu to rename it, add it to Favorites or toggle its membership in one or more pinboards. ⌘D toggles the focused favorite. Renaming changes the label only. Leave the name empty to reset it.
-- Choose **New Pinboard** in the History menu or **Pin to New Board** on a card. Open a board to rename or delete it. Deleting a board removes its memberships. Clips that lose their last pin immediately become subject to normal history limits and expiry.
+- Choose **New Pinboard** in the **+** menu or **Pin to New Board** on a card. Open a board to rename or delete it. Deleting a board removes its memberships. Clips that lose their last pin immediately become subject to normal history limits and expiry.
 - Press **⌘N** in the panel for a new plain-text snippet. Use the card menu to save a separate snippet from a text clip or edit an existing snippet. Press **⌘Return** to save or Escape to cancel. A saved copy is independent of the original, including when you later exclude its source app.
 - Favorites, snippets and clips on any board are pinned. Renaming alone does not pin a clip. **Clear Unpinned History** leaves pins and board names intact. **Clear History Including Pins** asks for confirmation before removing everything, including empty boards and stack undo.
 - **Memory-only mode applies to pins too.** Enable Save history on this Mac under Privacy & Retention to keep them after quit. Pinning never turns on disk storage automatically.
@@ -46,8 +46,8 @@ Use the **History** menu in the clipboard panel to open Favorites, Snippets or a
 
 - Copy a PNG, JPEG or TIFF image, or use ⌃⇧⌘4 to capture a region to the clipboard. Saving a screenshot to disk alone does not add it to history. Image clips keep the original image bytes.
 - Copy files or folders in Finder. Each copy becomes a single card holding the local file URLs in order. A copied image file is a file reference. Moving, deleting or unmounting the original can make a reference unavailable. Deleting a card leaves the original untouched.
-- Click the eye or press **⌘Y** to inspect the focused card. Files open in an embedded macOS Quick Look view. Use the file arrows for a grouped Finder copy. Images use an in-memory preview, and text and links show their local text. Press Escape to return to the cards.
-- Choose **Filter → Type** to narrow results to text, rich text, links, images or files and folders. Combine it with the app filter and search. File cards match names. Image cards show dimensions.
+- Choose **… → Quick Look** in the panel header or press **⌘Y** to inspect the focused card. Files open in an embedded macOS Quick Look view. Use the file arrows for a grouped Finder copy. Images use an in-memory preview, and text and links show their local text. Press Escape to return to the cards.
+- Choose **… → Type** to narrow results to text, rich text, links, images or files and folders. Combine it with the app filter and search. File cards match names. Image cards show dimensions.
 - **Paste All** combines file-only clips into one Finder selection or text-based clips into a string. Multiple image clips and mixed media require **Start Stack**. Each stack step preserves the original format. A missing file leaves its entry in the stack for retry or Skip.
 - Dragging a card offers that clip, including every reference in a grouped file card, as a copy. The destination decides which formats it accepts.
 
@@ -61,7 +61,7 @@ psst recognizes HTTP and HTTPS links and searches both the display text and the 
 
 ## Find and quick paste
 
-Open ⇧⌘V and start typing, or press ⌘F to select the search field. Search runs locally across the full text of each clip, including text beyond the card preview. Choose **Filter → Source app** to narrow the matches. Unknown app lists clips without an app label. The menu shows active filters. Choose **Clear filters** inside that menu to keep your search text.
+Open ⇧⌘V and start typing, or press ⌘F to select the search field. Search runs locally across the full text of each clip, including text beyond the card preview. Choose **… → Source app** to narrow the matches. Unknown app lists clips without an app label. Active filters appear next to Search. Choose **Clear filters** inside that menu to keep your search text.
 
 - While editing the query, press ↓ or Tab to return to the cards. Use ← and → to move between matches and Space to mark a card. Escape in the search field clears both filters and returns to the cards.
 - Press ⌘1 through ⌘9 to paste just the corresponding result. The shortcut labels at the bottom of the first nine cards follow the filtered results. Without Accessibility permission, quick paste copies the result for manual pasting.
@@ -70,7 +70,9 @@ Open ⇧⌘V and start typing, or press ⌘F to select the search field. Search 
 
 ## Choose the paste order
 
-Click the + on each card in the order you want. You can also ⌘-click, or navigate with ← and → and press Space to toggle each card. Numbered badges show the paste order. The thicker border shows keyboard focus. Moving focus leaves the numbers intact.
+![Three numbered clips in a custom paste order](Docs/order.png)
+
+Click the + on each card in the order you want. You can also ⌘-click, or navigate with ← and → and press Space to toggle each card. Numbered badges show the paste order. The outline shows keyboard focus. Moving focus leaves the numbers intact.
 
 - Shift-click to add a range in either direction from the last toggled card, or from the cursor if there is no anchor. Already numbered cards keep their positions.
 - Toggle a numbered card off to close the gap. Toggle it on again to append it.

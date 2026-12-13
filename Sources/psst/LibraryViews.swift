@@ -98,7 +98,56 @@ struct LibraryPicker: View {
     let choose: (LibraryScope) -> Void
     let perform: (LibraryAction) -> Void
 
+    private func tab(_ item: LibraryScope, color: Color? = nil) -> some View {
+        Button { choose(item) } label: {
+            HStack(spacing: 6) {
+                if let color {
+                    Circle().fill(color).frame(width: 10, height: 10)
+                } else {
+                    Image(systemName: "clock.arrow.circlepath")
+                }
+                Text(verbatim: item.title).lineLimit(1).frame(maxWidth: 140)
+            }
+            .font(.system(size: 13, weight: .medium))
+            .padding(.horizontal, 11).frame(height: 28)
+            .background(Color.primary.opacity(scope == item ? 0.10 : 0), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(scope == item ? .isSelected : [])
+    }
+
     var body: some View {
+        HStack(spacing: 5) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 3) {
+                    tab(.history)
+                    tab(.favorites, color: .pink)
+                    tab(.snippets, color: .orange)
+                    ForEach(Array(boards.prefix(4).enumerated()), id: \.element) { i, name in
+                        tab(.board(name), color: [Color.purple, .teal, .blue, .green][i])
+                    }
+                    if case .board(let active) = scope, !boards.prefix(4).contains(active) {
+                        tab(scope, color: .indigo)
+                    }
+                }.fixedSize()
+                HStack(spacing: 3) {
+                    tab(.history)
+                    if case .board = scope {
+                        tab(scope, color: .indigo)
+                    } else {
+                        tab(.favorites, color: .pink)
+                        tab(.snippets, color: .orange)
+                    }
+                }.fixedSize()
+                tab(scope, color: scope == .history ? nil : .indigo).fixedSize()
+                Color.clear.frame(width: 0)
+            }
+            libraryMenu
+        }
+    }
+
+    private var libraryMenu: some View {
         Menu {
             Button("History") { choose(.history) }
             Button("Favorites") { choose(.favorites) }
@@ -120,9 +169,10 @@ struct LibraryPicker: View {
                 Button("Delete Pinboard…") { perform(.edit(LibraryDraft(.deleteBoard(name)))) }
             }
         } label: {
-            Label(scope.title, systemImage: "rectangle.stack")
+            Image(systemName: "plus").font(.system(size: 15, weight: .medium))
         }
-        .frame(maxWidth: 154)
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24)
+        .accessibilityLabel("Library and new items")
         .help("History, favorites, snippets and pinboards")
     }
 }

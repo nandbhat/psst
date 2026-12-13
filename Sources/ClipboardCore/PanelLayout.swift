@@ -2,7 +2,7 @@ import Foundation
 
 public enum PanelLayout {
     public static func frame(in screen: CGRect, preview: Bool = false, inspecting: Bool = false) -> CGRect {
-        screen.insetBy(dx: 12, dy: 12).divided(atDistance: inspecting ? 540 : (preview ? 376 : 252), from: .minYEdge).slice
+        screen.insetBy(dx: 12, dy: 12).divided(atDistance: inspecting ? 540 : (preview ? 432 : 308), from: .minYEdge).slice
     }
 
     public static func noticeFrame(size: CGSize, stack: CGRect, screen: CGRect) -> CGRect {
