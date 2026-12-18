@@ -21,6 +21,8 @@ For release testing, use an isolated macOS account. Try a blank browser form, a 
 
 ## Package a beta
 
+For distribution, set `PSST_SIGN_IDENTITY` to a Developer ID Application identity before building. The script signs with hardened runtime and a timestamp. Notarize and staple the distribution separately, then test a fresh install and an update.
+
 Run `./build-dmg.sh 0.2.0-beta.2` on the target Mac architecture with the release version you intend to publish. It builds a release app, makes a read-only DMG with an Applications shortcut and writes the image and SHA-256 checksum under `.build/`. Attach both to the GitHub prerelease for the matching tag. Verify the mounted app and update the download link in the README for each release. The default ad hoc signature does not provide Developer ID verification or notarization.
 
 ## Measuring the essentials
