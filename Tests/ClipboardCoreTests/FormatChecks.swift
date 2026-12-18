@@ -32,7 +32,7 @@ extension HistoryChecks {
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("history.sqlite")
         let board = MemoryClipboard()
-        let history = ClipboardHistory(board: board, file: file)
+        let history = ClipboardHistory(board: board, file: file, keyProvider: testKey)
         var policy = HistoryPolicy()
         policy.persistent = true
         policy.excludedApps["hidden"] = "Hidden"
@@ -46,7 +46,7 @@ extension HistoryChecks {
         board.content = rich
         history.poll(source: "Notes")
         precondition(history.clips.map(\.content) == [rich, plain])
-        let restored = ClipboardHistory(board: board, file: file)
+        let restored = ClipboardHistory(board: board, file: file, keyProvider: testKey)
         restored.configure(policy)
         let clips = restored.clips
         precondition(clips.map(\.content) == [rich, plain])

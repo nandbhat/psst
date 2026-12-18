@@ -1,3 +1,4 @@
+import CryptoKit
 import AppKit
 import ClipboardCore
 
@@ -22,6 +23,12 @@ final class MemoryClipboard: TextClipboard {
 @MainActor
 @main
 enum HistoryChecks {
+    // Synthetic databases never use the user's login keychain.
+    static let testKey: (Bool) -> SymmetricKey = {
+        let key = SymmetricKey(size: .bits256)
+        return { _ in key }
+    }()
+
     static func testIdlePolling() {
         let board = MemoryClipboard()
         let history = ClipboardHistory(board: board)
@@ -43,6 +50,7 @@ enum HistoryChecks {
 
     static func main() throws {
         if CommandLine.arguments.contains("--benchmark") { benchmark() }
+        try testEncryption()
         try testRetention()
         try testFormats()
         try testMedia()
@@ -60,7 +68,11 @@ enum HistoryChecks {
         testHistory()
         testIdlePolling()
         testCaptureSchedule()
-        if CommandLine.arguments.contains("--integration") { testExcludedCopies(); testFormatPasteboard() }
+        if CommandLine.arguments.contains("--integration") {
+            testExcludedCopies()
+            testFormatPasteboard()
+            testTextInsertion()
+        }
         print("History checks passed")
     }
 
@@ -99,6 +111,18 @@ enum HistoryChecks {
         precondition(range.ids == [ids[1], ids[2], ids[3]])
         range.extend(to: ids[0], from: ids[2], visible: [ids[0], ids[2]])
         precondition(range.ids == [ids[1], ids[2], ids[3], ids[0]])
+
+        var keyboard = OrderedSelection()
+        keyboard.selectRange(from: ids[1], to: ids[3], visible: ids)
+        precondition(keyboard.ids == [ids[1], ids[2], ids[3]])
+        keyboard.selectRange(from: ids[1], to: ids[2], visible: ids)
+        precondition(keyboard.ids == [ids[1], ids[2]])
+        keyboard.selectRange(from: ids[1], to: ids[0], visible: ids)
+        precondition(keyboard.ids == [ids[0], ids[1]])
+        keyboard.selectRange(from: ids[1], to: ids[1], visible: [ids[1], ids[3]])
+        precondition(keyboard.ids == [ids[1]])
+        keyboard.selectRange(from: ids[0], to: ids[3], visible: [ids[1], ids[3]])
+        precondition(keyboard.ids == [ids[1]])
 
         let text = range.text(in: clips, cursor: ids[0])
         precondition(text == "b\nc\nd\na")
@@ -220,6 +244,22 @@ enum HistoryChecks {
         precondition(history.clips[1].source == "Notes")
         precondition(history.clips[1].copiedAt == original[1].copiedAt)
 
+        let once = prepare()
+        precondition(once.finish(frontmost: 42, allowed: true, focusMatches: { false }, send: send) == .copied)
+        precondition(once.finish(frontmost: 42, allowed: true, send: send) == .alreadyFinished)
+        let changed = prepare()
+        precondition(changed.finish(frontmost: 42, allowed: true, focusMatches: {
+            board.text = "newer copy during focus check"
+            return true
+        }, send: send) == .clipboardChanged)
+        var pid: pid_t = 42
+        let switched = prepare()
+        precondition(switched.finish(frontmost: pid, allowed: true, focusMatches: {
+            pid = 44
+            return true
+        }, send: send) == .copied)
+        precondition(sent == [42])
+
         let stale = prepare()
         board.text = "new copy"
         precondition(stale.finish(frontmost: 42, allowed: true, send: send) == .clipboardChanged)
@@ -231,6 +271,10 @@ enum HistoryChecks {
     }
 
     static func testPanel() {
+        precondition(PanelLayout.isCompactInspection(text: "A short clip", hasMedia: false))
+        precondition(!PanelLayout.isCompactInspection(text: "A short clip", hasMedia: true))
+        precondition(!PanelLayout.isCompactInspection(text: String(repeating: "x", count: 241), hasMedia: false))
+        precondition(!PanelLayout.isCompactInspection(text: "1\n2\n3\n4\n5\n6", hasMedia: false))
         precondition(PanelLayout.stackHeight(count: 1) < PanelLayout.stackHeight(count: 3))
         precondition(PanelLayout.stackHeight(count: 5) == PanelLayout.stackHeight(count: 500))
         for screen in [CGRect(x: -1920, y: 64, width: 1920, height: 980),
@@ -239,6 +283,9 @@ enum HistoryChecks {
             precondition(frame.minY == screen.minY + 12)
             precondition(frame.midX == screen.midX && screen.contains(frame))
             precondition(frame.height == 308)
+            let compact = PanelLayout.frame(in: screen, inspecting: true, compactInspection: true)
+            let full = PanelLayout.frame(in: screen, inspecting: true)
+            precondition(compact.height == 308 && full.height == 540)
             let expanded = PanelLayout.frame(in: screen, preview: true)
             precondition(expanded.minY == frame.minY && expanded.height == 432)
             precondition(screen.contains(expanded))
@@ -299,6 +346,8 @@ enum HistoryChecks {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let history = ClipboardHistory(board: board)
+        var issues = [ClipboardHistory.CaptureIssue]()
+        history.onCaptureIssue = { issues.append($0) }
         history.togglePause()
         board.clearContents()
         board.setString("paused", forType: .string)
@@ -317,6 +366,19 @@ enum HistoryChecks {
         board.clearContents()
         board.setString("  hello\n🌏", forType: .string)
         history.poll()
-        precondition(history.items == ["  hello\n🌏"])
+        precondition(history.items == ["  hello\n🌏"] && issues.isEmpty)
+        var tiny = HistoryPolicy()
+        tiny.maxBytes = 16
+        history.configure(tiny)
+        precondition(board.writeContent(sampleImage(.png)))
+        history.poll()
+        history.poll()
+        precondition(issues == [.tooLarge])
+        precondition(board.writeContent(ClipContent("just fits")))
+        history.poll()
+        try! history.organize(history.clips[0].id, favorite: true)
+        precondition(board.writeContent(ClipContent("too much")))
+        history.poll()
+        precondition(issues == [.tooLarge, .pinsFull])
     }
 }

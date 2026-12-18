@@ -1,3 +1,4 @@
+
 # Contributing to psst
 
 psst is a native macOS clipboard manager. Keep clipboard processing local, preserve memory-only operation and use synthetic text in tests and screenshots.
@@ -14,7 +15,13 @@ open .build/psst.app
 
 The build script generates the app icon, includes the MIT license and signs the bundle locally. The app is ad hoc signed. A rebuild may require renewed Accessibility approval.
 
-The test runner is a Swift executable so it also works with Command Line Tools installations without XCTest. Run `swift run HistoryChecks --integration` in a graphical session for private pasteboard coverage. The checks use synthetic content. Launching the app itself starts monitoring the system clipboard.
+The test runner is a Swift executable so it also works with Command Line Tools installations without XCTest. Run `swift run HistoryChecks --integration` in a graphical session for private pasteboard and text insertion coverage. Run `./profile.sh --check-flow` to exercise Tab, arrows and Escape on filtered results. The storage tests use temporary databases and random in-memory keys. The checks use synthetic content. An existing installation begins capturing at launch. On a fresh installation, capture starts after Get Started. Keep real history out of tests.
+
+For release testing, use an isolated macOS account. Try a blank browser form, a new Notes note, an untitled VS Code file and an unsent WhatsApp draft. Paste a synthetic value between two words, then repeat with multiline text. Check for exactly one insertion, correct focus and ordinary ⌘V afterwards. Switch apps during a paste and repeat with Accessibility off. Check for manual fallback. Never send the draft.
+
+## Package a beta
+
+Run `./build-dmg.sh 0.2.0-beta.2` on the target Mac architecture with the release version you intend to publish. It builds a release app, makes a read-only DMG with an Applications shortcut and writes the image and SHA-256 checksum under `.build/`. Attach both to the GitHub prerelease for the matching tag. Verify the mounted app and update the download link in the README for each release. The default ad hoc signature does not provide Developer ID verification or notarization.
 
 ## Measuring the essentials
 
@@ -44,16 +51,17 @@ Contributions are distributed under the [MIT license](LICENSE).
 
 ## Manual checks for panel changes
 
-1. Copy a fictional name, company and email. Open ⇧⌘V. Select cards with the plus buttons in a different order. Verify the badges, order list and combined preview agree.
-2. Search for a single result. Combine source and type filters, then clear them from the header’s … menu. Verify the query and marked order survive. Check that Return uses the ordered selection and ⌘1 uses only that result. Repeat with Accessibility disabled and verify manual copy.
+1. Copy a fictional name, company and email. Open ⇧⌘V. Mark cards with the plus buttons in a different order. Verify the bottom-right numbers reflect the order; unmark a card and check that the remaining numbers close the gap.
+2. Search for a single result. Combine source and type filters, then clear them from the header’s … menu. Verify the query and marked order survive. Check that Return uses the compatible marked selection and ⌘1 uses only that result. Repeat with Accessibility disabled and verify manual copy.
 3. Copy formatted text from TextEdit and an HTTP link from a browser. Check Return, Shift+Return, individual stack items and plain-text Paste All in a rich-text document.
-4. Drag a row, reverse the list and start a stack. Paste into a disposable form with ⌘V and Tab. Check focus, repeated values, skip, undo, cancel and the next ordinary paste.
+4. Mark cards in a different order and start a stack via the … menu or ⇧⌘C. Paste into a disposable form with ⌘V and Tab. Check focus, repeated values, skip, undo, cancel and the next ordinary paste.
 5. Test light and dark appearances, a narrow window, a second display and a full-screen app. Check keyboard navigation, VoiceOver labels and shortcut conflicts.
 6. With a disposable macOS account, test expiry, app exclusions, relaunch, clearing and switching off local storage. Do not erase personal history for a test.
+7. Copy several different PNGs individually in Finder, then copy text. Open history with the pointer outside the panel. Verify that visible image cards show thumbnails without changing focus. Scroll sideways and back, checking that thumbnails match their filenames. Remove one test file and reopen history to check the filename fallback.
 
 ### Selection and stack feedback
 
-Mark and unmark a clip, reverse a selection and move rows with ⌥↑ and ⌥↓. Verify the numbers and preview follow the order. Repeat with Reduce Motion enabled. Collect more than five entries including two identical copies, scroll to the end, then advance. Check that the new Next row comes into view and the count drops once. Move the stack to the bottom of a display and verify that manual paste reminders remain visible. Retry a failed paste and check that the old error disappears.
+Mark and unmark clips, including a Shift-click range, and verify the bottom-right numbers. Re-mark clips in a different order and check the resulting Paste All or stack order. Repeat with Reduce Motion enabled. Collect more than five entries including two identical copies, scroll to the end, then advance. Check that the new Next row comes into view and the count drops once. Move the stack to the bottom of a display and verify that manual paste reminders remain visible. Retry a failed paste and check that the old error disappears.
 
 ### Media checks
 

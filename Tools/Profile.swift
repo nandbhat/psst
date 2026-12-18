@@ -49,6 +49,11 @@ private enum Profile {
     }
 
     @MainActor static func main() {
+        if CommandLine.arguments.contains("--check-flow") {
+            _ = NSApplication.shared
+            HistoryPanel().checkKeyboardFlow()
+            return
+        }
         let board = SampleBoard()
         let history = ClipboardHistory(board: board)
         let images = CommandLine.arguments.contains("--images")
@@ -118,5 +123,47 @@ private enum Profile {
         timer.invalidate()
         print(String(format: "Idle %.3f%% CPU, %.2f MB physical footprint", usage, footprint()))
         withExtendedLifetime(panel) {}
+    }
+}
+
+private extension HistoryPanel {
+    func checkKeyboardFlow() {
+        let board = SampleBoard()
+        let history = ClipboardHistory(board: board)
+        for sample in ["Fern Alpha", "Birch", "Fern Beta"] {
+            _ = board.writeContent(ClipContent(sample))
+            history.poll(source: "Notes")
+        }
+        clips = history.clips
+        selection.filter(clips, query: "Fern", source: .app("Notes"), kind: .text)
+        let strip = HistoryStrip(clips: clips, boards: [], persistent: false, organize: { _ in },
+                                 paused: false, selection: selection, canPaste: true, paste: {},
+                                 delete: { _ in }, startStack: {}, close: {}, resize: { _, _ in })
+        let host = NSHostingView(rootView: strip)
+        host.sizingOptions = []
+        setFrame(CGRect(x: -8000, y: -8000, width: 1280, height: 308), display: false)
+        contentView = host
+        orderFront(nil)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        makeFirstResponder(nil)
+        func press(_ key: Int) {
+            sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                isARepeat: false, keyCode: UInt16(key))!)
+        }
+        precondition(selection.index == 0)
+        press(kVK_Tab)
+        precondition(selection.field?.currentEditor() != nil)
+        press(kVK_DownArrow)
+        precondition(selection.index == 2)
+        press(kVK_UpArrow)
+        precondition(selection.index == 0)
+        press(kVK_Escape)
+        precondition(selection.search.query.isEmpty && selection.search.kind == .text && selection.search.source == .app("Notes"))
+        precondition(selection.search.results.count == 3 && isVisible)
+        press(kVK_Escape)
+        precondition(!isVisible)
+        print("Panel keyboard checks passed")
     }
 }

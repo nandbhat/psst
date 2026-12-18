@@ -22,9 +22,16 @@ private struct QuickLookFile: NSViewRepresentable {
 struct ClipInspector: View {
     let clip: Clip
     @Binding var fileIndex: Int
+    let close: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
+            HStack {
+                Text("Quick Look").font(.headline)
+                Spacer()
+                Button { close() } label: { Label("Close", systemImage: "xmark") }
+                    .help("Close Quick Look (Esc)")
+            }
             if let files = clip.files, !files.isEmpty {
                 let index = min(fileIndex, files.count - 1)
                 let url = files[index]
@@ -49,12 +56,19 @@ struct ClipInspector: View {
                 }
                 Text(clip.text).foregroundStyle(.secondary)
             } else {
-                ScrollView {
-                    if let url = clip.url, url != clip.text {
-                        Text(verbatim: url).foregroundStyle(Color.accentColor).padding(.bottom, 8)
-                    }
-                    Text(verbatim: clip.text).font(.title3)
+                GeometryReader { geometry in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let url = clip.url, url != clip.text {
+                                Text(verbatim: url).foregroundStyle(Color.accentColor)
+                            }
+                            Text(verbatim: clip.text).font(.title3)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         .frame(maxWidth: 820, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 16), alignment: .center)
+                        .padding(.vertical, 8)
+                    }
                 }
             }
         }

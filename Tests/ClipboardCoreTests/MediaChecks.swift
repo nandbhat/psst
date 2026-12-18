@@ -27,6 +27,28 @@ extension HistoryChecks {
     static func testMedia() throws {
         let images = ClipImage.Format.allCases.map { sampleImage($0) }
         let image = images[0]
+        // A single pasteboard item can offer image and text representations together.
+        let mixedItem = image.pasteboardItem()!
+        let rich = Data("opaque rtf".utf8)
+        let html = Data("<b>caption</b>".utf8)
+        precondition(mixedItem.setString("caption", forType: .string))
+        precondition(mixedItem.setData(rich, forType: .rtf))
+        precondition(mixedItem.setData(html, forType: .html))
+        precondition(mixedItem.setString("https://example.org", forType: .URL))
+        let mixed = ClipContent.readItems([mixedItem], limit: 1_000_000)!
+        precondition(mixed.image?.hasPlainText == true && mixed.text == "caption")
+        precondition(mixed.rtf == rich && mixed.html == html && mixed.url == "https://example.org")
+        precondition(mixed.plain == ClipContent("caption"))
+        precondition(ClipContent.readItems([mixedItem], limit: mixed.byteCount - 1) == nil)
+        let restoredItem = mixed.pasteboardItem()!
+        precondition(restoredItem.string(forType: .string) == "caption")
+        precondition(restoredItem.data(forType: .rtf) == rich && restoredItem.data(forType: .html) == html)
+        precondition(restoredItem.string(forType: .URL) == "https://example.org")
+        precondition(restoredItem.data(forType: .init(mixed.image!.format.rawValue)) == mixed.image!.data)
+        let encoded = try PropertyListEncoder().encode(mixed.image!)
+        let decoded = try PropertyListDecoder().decode(ClipImage.self, from: encoded)
+        precondition(decoded == mixed.image!)
+        precondition(image.pasteboardItem()!.string(forType: .string) == nil)
         precondition(ClipImage(Data(), limit: 100) == nil)
         let fm = FileManager.default
         let folder = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent(".build")
@@ -51,7 +73,7 @@ extension HistoryChecks {
         var policy = HistoryPolicy()
         policy.persistent = true
         policy.excludedApps["excluded"] = "Test"
-        let history = ClipboardHistory(board: board, file: database)
+        let history = ClipboardHistory(board: board, file: database, keyProvider: testKey)
         history.configure(policy)
         board.content = image
         precondition(history.poll(bundleID: "excluded") == nil && board.readCount == 0)
@@ -59,7 +81,7 @@ extension HistoryChecks {
             board.content = content
             history.poll(source: "Test")
         }
-        let restored = ClipboardHistory(board: board, file: database)
+        let restored = ClipboardHistory(board: board, file: database, keyProvider: testKey)
         restored.configure(policy)
         let clips = restored.clips
         precondition(clips.map(\.content) == [ClipContent("note"), image, group])

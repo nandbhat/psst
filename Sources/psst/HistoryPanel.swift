@@ -1,3 +1,5 @@
+import ImageIO
+import UniformTypeIdentifiers
 import AppKit
 import Carbon
 import ClipboardCore
@@ -10,16 +12,20 @@ private final class Selection: ObservableObject {
     @Published var fileIndex = 0
     @Published var stackActive = false
     @Published var index = 0 { didSet { fileIndex = 0 } }
+    @Published var showSelectionDetails = false
     @Published var search = HistorySearch([])
     weak var field: NSSearchField?
 
     func filter(_ clips: [Clip], query: String, source: HistorySearch.Source, kind: ClipKind? = nil, scope: LibraryScope? = nil) {
+        keyboardAnchor = nil; keyboardLead = nil
         inspecting = false
         search = HistorySearch(clips, query: query, source: source, kind: kind, scope: scope ?? search.scope)
         index = search.results.first ?? 0
     }
 
-    @Published var marked = OrderedSelection()
+    @Published var marked = OrderedSelection() { didSet { keyboardAnchor = nil; keyboardLead = nil } }
+    var keyboardAnchor: UUID?
+    var keyboardLead: UUID?
     @Published var separator = PasteSeparator.newline
     @Published var custom = ""
 
@@ -129,7 +135,7 @@ final class HistoryPanel: NSPanel {
         view.boards = history?.boards ?? []
         view.selection = updated
         host.rootView = view
-        view.resize(updated.marked.ids.count > 1, updated.draft != nil)
+        view.resize(false, updated.draft != nil)
     }
 
     private func organize(_ action: LibraryAction) {
@@ -216,8 +222,14 @@ final class HistoryPanel: NSPanel {
                                 delete: { [weak self] id in self?.onDelete?(id) },
                                 startStack: startStack, close: { [weak self] in self?.dismiss() },
                                 resize: { [weak self] preview, inspecting in
-                                    let frame = PanelLayout.frame(in: screen.visibleFrame, preview: preview, inspecting: inspecting)
-                                    self?.setFrame(frame, display: true)
+                                    guard let self else { return }
+                                    var compact = false
+                                    if inspecting, self.selection.draft == nil, self.clips.indices.contains(self.selection.index) {
+                                        let clip = self.clips[self.selection.index]
+                                        compact = PanelLayout.isCompactInspection(text: clip.text, hasMedia: clip.image != nil || !(clip.files?.isEmpty ?? true))
+                                    }
+                                    let frame = PanelLayout.frame(in: screen.visibleFrame, preview: preview, inspecting: inspecting, compactInspection: compact)
+                                    self.setFrame(frame, display: true)
                                 })
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
@@ -245,18 +257,43 @@ final class HistoryPanel: NSPanel {
     }
 
     private func pasteSelected(plain: Bool = false) {
-        guard let text = selection.output(in: clips, plain: plain) else { NSSound.beep(); return }
+        guard let text = selection.output(in: clips, plain: plain) else {
+            if selection.marked.ids.count > 1 {
+                explain("Use Start Stack to paste mixed items or images one at a time")
+            } else {
+                explain("No matching clip to paste")
+            }
+            return
+        }
         paste(text)
     }
 
+    private func explain(_ message: String) {
+        feedback?.orderOut(nil)
+        feedback = PasteNotice(message: message, anchor: frame)
+    }
+
     private func paste(_ text: ClipContent) {
-        guard text.filesAvailable else {
-            feedback?.orderOut(nil)
-            feedback = PasteNotice(message: "Original file unavailable", anchor: frame)
-            return
-        }
+        guard text.filesAvailable else { explain("Original file unavailable"); return }
         if onPaste?(text) == true { dismiss() }
-        else { NSSound.beep() }
+        else { explain("Couldn’t copy to the clipboard. Try again.") }
+    }
+
+    private func escape() {
+        if selection.inspecting {
+            selection.inspecting = false
+        } else if !selection.search.query.isEmpty {
+            makeFirstResponder(nil)
+            selection.filter(clips, query: "", source: selection.search.source, kind: selection.search.kind)
+        } else {
+            dismiss()
+        }
+    }
+
+    private func moveResult(_ step: Int) {
+        if let next = selection.search.navigate(from: selection.index, by: step) {
+            selection.index = next
+        }
     }
 
     private func handleShortcut(_ event: NSEvent) -> Bool {
@@ -274,6 +311,10 @@ final class HistoryPanel: NSPanel {
             case kVK_ANSI_Z: editor.undoManager?.undo()
             default: return false
             }
+            return true
+        }
+        if key == kVK_ANSI_A, let editor = firstResponder as? NSTextView, selection.field?.currentEditor() === editor {
+            editor.selectAll(nil)
             return true
         }
         if key == kVK_ANSI_N {
@@ -336,10 +377,11 @@ final class HistoryPanel: NSPanel {
                 if selection.field?.currentEditor() === editor {
                     switch key {
                     case kVK_Return, kVK_ANSI_KeypadEnter: pasteSelected(plain: modifiers.contains(.shift))
-                    case kVK_Tab, kVK_DownArrow: makeFirstResponder(nil)
-                    case kVK_Escape:
+                    case kVK_Tab: makeFirstResponder(nil)
+                    case kVK_DownArrow, kVK_UpArrow:
                         makeFirstResponder(nil)
-                        selection.filter(clips, query: "", source: .all)
+                        moveResult(key == kVK_DownArrow ? 1 : -1)
+                    case kVK_Escape: escape()
                     default: super.sendEvent(event)
                     }
                 } else if key == kVK_Escape {
@@ -351,16 +393,27 @@ final class HistoryPanel: NSPanel {
             }
             switch Int(event.keyCode) {
             case kVK_Escape:
-                if selection.inspecting { selection.inspecting = false } else { dismiss() }
+                escape()
+            case kVK_Tab:
+                selection.field?.selectText(nil)
             case kVK_LeftArrow, kVK_RightArrow:
                 let step = Int(event.keyCode) == kVK_LeftArrow ? -1 : 1
+                if modifiers != [.shift] { selection.keyboardAnchor = nil; selection.keyboardLead = nil }
                 if let next = selection.search.navigate(from: selection.index, by: step) {
+                    if modifiers == [.shift], clips.indices.contains(selection.index), clips.indices.contains(next) {
+                        let cursor = clips[selection.index].id
+                        let anchor = selection.keyboardLead == cursor ? (selection.keyboardAnchor ?? cursor) : cursor
+                        selection.marked.selectRange(from: anchor, to: clips[next].id, visible: selection.search.results.map { clips[$0].id })
+                        selection.keyboardAnchor = anchor
+                        selection.keyboardLead = clips[next].id
+                    }
                     selection.index = next
                 }
             case kVK_UpArrow, kVK_DownArrow:
                 let step = Int(event.keyCode) == kVK_UpArrow ? -1 : 1
                 selection.inspecting = false
-                selection.navigate(step, moving: event.modifierFlags.contains(.option), in: clips)
+                if selection.marked.ids.isEmpty { moveResult(step) }
+                else { selection.navigate(step, moving: event.modifierFlags.contains(.option), in: clips) }
             case kVK_Delete, kVK_ForwardDelete:
                 guard !event.isARepeat, clips.indices.contains(selection.index) else { return }
                 selection.remove(clips[selection.index].id, in: clips)
@@ -428,8 +481,9 @@ private struct HistoryStrip: View {
                 Image(systemName: "pause.circle.fill").help("Capture paused")
                     .accessibilityLabel("Capture paused")
             }
+            Spacer(minLength: 0)
             SearchBox(clips: clips, selection: selection)
-                .frame(minWidth: 90, idealWidth: 170, maxWidth: 190)
+                .frame(minWidth: 90, idealWidth: 140, maxWidth: 170)
             if let title = selection.search.filterSummary {
                 Button {
                     selection.filter(clips, query: selection.search.query, source: .all)
@@ -438,7 +492,6 @@ private struct HistoryStrip: View {
                 }
                 .frame(maxWidth: 150).help("Clear filters")
             }
-            Spacer(minLength: 0)
             LibraryPicker(boards: boards, scope: selection.search.scope, choose: { scope in
                 selection.filter(clips, query: "", source: .all, scope: scope)
             }, perform: organize)
@@ -461,20 +514,24 @@ private struct HistoryStrip: View {
                 .help("Clear selection without deleting clips")
                 .accessibilityLabel(count == 1 ? "Clear selection of 1 clip" : "Clear selection of \(count) clips")
             }
-            if selection.stackActive || count > 0 {
+
+            if selection.stackActive {
                 Button(action: startStack) {
                     Label(selection.stackActive ? "Cancel Stack" : "Start Stack", systemImage: "square.stack")
                 }
                 .help(selection.stackActive ? "Cancel the current stack" : "Start a stack (⇧⌘C)")
             }
-            if count < 2 && (count > 0 || selection.search.results.contains(selection.index)) {
+            if count > 0 || selection.search.results.contains(selection.index) {
                 Button(action: paste) {
                     HStack(spacing: 5) {
-                        Text(canPaste ? "Paste" : "Copy")
+                        Text(canPaste ? (count > 1 ? "Paste All" : "Paste") : (count > 1 ? "Copy All" : "Copy"))
                         Image(systemName: "return").imageScale(.small).accessibilityHidden(true)
                     }
                 }
-                .help(canPaste ? "Paste (Return) · Plain text (⇧Return)" : "Copy (Return) · Plain text (⇧Return)")
+                .buttonStyle(.borderedProminent)
+                .help(selection.output(in: clips) == nil ? "Choose … → Start Stack to paste these items one at a time" :
+                    (canPaste ? "Paste (Return) · Plain text (⇧Return)" : "Copy (Return) · Plain text (⇧Return)"))
+                .disabled(selection.output(in: clips) == nil)
             }
             options
         }
@@ -496,15 +553,18 @@ private struct HistoryStrip: View {
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
             .strokeBorder(.white.opacity(0.15)).allowsHitTesting(false))
-        .onChange(of: selection.marked.ids.count > 1) { resize($0, selection.inspecting || selection.draft != nil) }
-        .onChange(of: selection.inspecting || selection.draft != nil) { resize(selection.marked.ids.count > 1, $0) }
+        .onChange(of: selection.marked.ids.count > 1) { resize($0 && selection.showSelectionDetails, selection.inspecting || selection.draft != nil) }
+        .onChange(of: selection.inspecting || selection.draft != nil) { resize(selection.marked.ids.count > 1 && selection.showSelectionDetails, $0) }
+        .onChange(of: selection.index) { _ in if selection.inspecting && selection.draft == nil { resize(selection.marked.ids.count > 1 && selection.showSelectionDetails, true) } }
+        .onChange(of: selection.showSelectionDetails) { resize($0 && selection.marked.ids.count > 1, selection.inspecting || selection.draft != nil) }
+        .onChange(of: selection.marked.ids.isEmpty) { if $0 { selection.showSelectionDetails = false } }
     }
 
     @ViewBuilder private var panelBody: some View {
         if selection.inspecting, clips.indices.contains(selection.index) {
-            ClipInspector(clip: clips[selection.index], fileIndex: $selection.fileIndex)
+            ClipInspector(clip: clips[selection.index], fileIndex: $selection.fileIndex, close: { selection.inspecting = false })
         } else {
-            if selection.marked.ids.count > 1 {
+            if selection.marked.ids.count > 1 && selection.showSelectionDetails {
                 PastePreview(selection: selection, clips: clips, canPaste: canPaste, paste: paste)
                     .frame(height: 124)
             }
@@ -529,7 +589,7 @@ private struct HistoryStrip: View {
                     } else {
                         cards
                     }
-                    if !selection.marked.ids.isEmpty {
+                    if selection.showSelectionDetails && !selection.marked.ids.isEmpty {
                         Divider()
                         OrderList(clips: clips, selection: selection)
                             .frame(width: 300)
@@ -544,6 +604,10 @@ private struct HistoryStrip: View {
         let search = selection.search
         let title = search.filterSummary
         return Menu {
+            if !selection.marked.ids.isEmpty && !selection.stackActive {
+                Button("Start Stack", action: startStack)
+                Divider()
+            }
             Button(selection.inspecting ? "Close Preview" : "Quick Look") {
                 selection.field?.window?.makeFirstResponder(nil)
                 selection.inspecting.toggle()
@@ -596,7 +660,7 @@ private struct HistoryStrip: View {
                 LazyHStack(spacing: 18) {
                     ForEach(Array(selection.search.results.enumerated()), id: \.element) { offset, index in
                         ClipCard(clip: clips[index], focused: selection.index == index,
-                                 position: selection.marked.position(of: clips[index].id),
+                                 hasMarked: !selection.marked.ids.isEmpty, position: selection.marked.position(of: clips[index].id),
                                  quickNumber: offset < 9 ? offset + 1 : nil)
                             .overlay {
                                 CardClicks(content: clips[index].content) { flags, count in
@@ -651,9 +715,9 @@ private struct CardControls: ViewModifier {
     func body(content: Content) -> some View {
         let visible = focused || hover.inside || voiceOver
         return content
-            .overlay(alignment: .topTrailing) {
+            .overlay(alignment: .bottomTrailing) {
                 Button(action: toggle) {
-                    OrderBadge(number: number, onHeader: true)
+                    OrderBadge(number: number, onHeader: false)
                         .frame(width: 32, height: 32)
                         .contentShape(Rectangle())
                 }
@@ -666,6 +730,7 @@ private struct CardControls: ViewModifier {
             .overlay(alignment: .bottomTrailing) {
                 ClipMenu(clip: clip, boards: boards, perform: organize, delete: delete)
                     .padding(12)
+                    .padding(.trailing, 40)
                     .opacity(visible ? 1 : 0)
             }
             .offset(y: hover.inside && !reduceMotion ? -2 : 0)
@@ -744,6 +809,51 @@ private enum AppIcons {
 
 // Serialize ImageIO work so opening a row of large screenshots never starts
 // several full-size decodes at once. Only visible cards keep their previews.
+private actor FileCardDecoder {
+    static let shared = FileCardDecoder()
+
+    func decode(_ url: URL) -> CGImage? {
+        guard url.isFileURL, !Task.isCancelled,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 480,
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+}
+
+private struct FileCardPreview: View {
+    let url: URL
+    let label: String
+    private final class Preview: ObservableObject {
+        @Published var bitmap: CGImage?
+    }
+    @StateObject private var preview = Preview()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let bitmap = preview.bitmap {
+                Image(decorative: bitmap, scale: 1).resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "doc").foregroundStyle(.secondary)
+                Text(label).lineLimit(preview.bitmap == nil ? 4 : 1).truncationMode(.middle)
+            }
+            .font(.caption)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .task(id: url) {
+            let result = await FileCardDecoder.shared.decode(url)
+            if !Task.isCancelled { preview.bitmap = result }
+        }
+        .onDisappear { preview.bitmap = nil }
+    }
+}
+
 private actor CardDecoder {
     static let shared = CardDecoder()
 
@@ -780,6 +890,7 @@ private struct CardThumbnail: View {
 private struct ClipCard: View {
     let clip: Clip
     let focused: Bool
+    let hasMarked: Bool
     let position: Int?
     let quickNumber: Int?
 
@@ -799,33 +910,43 @@ private struct ClipCard: View {
 
     var body: some View {
         let app = AppIcons.style(clip.bundleID)
-        let tint = app?.tint ?? fallbackTint
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        let tint = app.map { $0.tint ?? Color.gray } ?? fallbackTint
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
-                if let icon = app?.icon {
-                    Image(nsImage: icon).resizable().frame(width: 19, height: 19)
-                        .accessibilityHidden(true)
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) {
+                        Text(verbatim: clip.details.title ?? (clip.content.kind == .rich ? "Text" : clip.content.kind.rawValue))
+                            .font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        if clip.pinned {
+                            Image(systemName: clip.details.favorite ? "star.fill" : "pin.fill")
+                                .imageScale(.small).accessibilityLabel(clip.details.favorite ? "Favorite" : "Pinned")
+                        }
+                    }
+                    Text(clip.copiedAt, style: .relative)
+                        .font(.system(size: 11)).opacity(0.8).lineLimit(1)
                 }
-                if clip.pinned {
-                    Image(systemName: clip.details.favorite ? "star.fill" : "pin.fill")
-                        .imageScale(.small)
-                        .accessibilityLabel(clip.details.favorite ? "Favorite" : "Pinned")
-                }
-                Text(verbatim: clip.details.title ?? clip.source ?? clip.content.kind.rawValue)
-                    .font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                .padding(.leading, 12)
                 Spacer(minLength: 0)
+                if let icon = app?.icon {
+                    Image(nsImage: icon).resizable().scaledToFit()
+                        .frame(width: 32, height: 32).padding(.trailing, 12).accessibilityHidden(true)
+                }
             }
             .foregroundStyle(.white)
-            .padding(.leading, 16).padding(.trailing, 44)
             .frame(height: 48)
-            .background(LinearGradient(colors: [.clear, .black.opacity(0.10)],
-                                       startPoint: .leading, endPoint: .trailing).background(tint))
+            .background(tint).clipped()
             VStack(alignment: .leading, spacing: 8) {
                 if let image = clip.image {
                     CardThumbnail(image: image)
                         .id(clip.id)
                         .clipShape(RoundedRectangle(cornerRadius: 9))
+                        .accessibilityLabel(clip.text)
+                } else if let files = clip.files, files.count == 1, files[0].isFileURL,
+                          !files[0].hasDirectoryPath,
+                          UTType(filenameExtension: files[0].pathExtension)?.conforms(to: .image) == true {
+                    FileCardPreview(url: files[0], label: clip.text)
+                        .id(clip.id)
                         .accessibilityLabel(clip.text)
                 } else {
                     HStack(alignment: .top) {
@@ -836,7 +957,7 @@ private struct ClipCard: View {
                         let preview = String(clip.text.prefix(512))
                         VStack(alignment: .leading, spacing: 6) {
                             Text(verbatim: preview.allSatisfy(\.isWhitespace) ? "(Whitespace)" : preview)
-                                .font(.system(size: clip.details.snippet ? 14 : 15,
+                                .font(.system(size: 15,
                                               design: clip.details.snippet ? .monospaced : .default))
                                 .lineSpacing(2).lineLimit(7)
                             if let url = clip.url, url != clip.text {
@@ -847,33 +968,34 @@ private struct ClipCard: View {
                     }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 HStack {
+                    Spacer(minLength: 0)
                     if let image = clip.image {
-                        Text(verbatim: "\(image.width) × \(image.height)").lineLimit(1)
+                        Text(verbatim: "\(image.width) × \(image.height)").frame(maxWidth: 75).help("\(image.width) × \(image.height)")
                     } else if let files = clip.files {
-                        Text(files.count == 1 ? "1 item" : "\(files.count) items")
-                    } else if clip.url != nil {
-                        Label("Link", systemImage: "link")
-                    } else if clip.content.isRich {
-                        Label("Rich text", systemImage: "textformat")
+                        Text(files.count == 1 ? "1 item" : "\(files.count) items").frame(maxWidth: 75).help(files.count == 1 ? "1 item" : "\(files.count) items")
+                    } else {
+                        Text("\(clip.text.count) characters").frame(maxWidth: 75).help("\(clip.text.count) characters")
                     }
-                    Text(clip.copiedAt, style: .relative).lineLimit(1)
-                    Spacer()
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                .overlay(alignment: .leading) {
                     if let quickNumber {
                         Text("⌘\(quickNumber)").monospacedDigit().fixedSize()
                             .help("Quick paste this clip alone")
                     }
-                }.font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).padding(.trailing, 24)
+                }
             }
-            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
+            .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 10)
         }
         .frame(width: 232)
-        .background(scheme == .dark ? Color(red: 0.145, green: 0.145, blue: 0.17) : .white)
+        .background(scheme == .dark ? Color(red: 0.17, green: 0.17, blue: 0.18) : .white)
         .clipShape(shape)
         .shadow(color: .black.opacity(scheme == .dark ? 0.19 : 0.09), radius: 5, y: 2)
-        .overlay(shape.fill(tint.opacity(position == nil ? 0 : 0.07)).allowsHitTesting(false))
+        .overlay(shape.fill(Color.accentColor.opacity(position == nil ? 0 : (scheme == .dark ? 0.24 : 0.16))).allowsHitTesting(false))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: position != nil)
         .overlay(shape.strokeBorder(.white.opacity(0.09)))
-        .overlay(shape.inset(by: -2).stroke(Color.accentColor.opacity(focused ? 1 : 0), lineWidth: 3))
+        .overlay(shape.inset(by: -2).stroke(focused ? Color.primary.opacity(0.8) : (position != nil ? Color.accentColor : Color.clear), lineWidth: 3))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(position != nil ? .isSelected : [])
@@ -1036,8 +1158,8 @@ private struct SearchBox: NSViewRepresentable {
     func makeNSView(context: Context) -> Field {
         let field = Field()
         field.placeholderString = "Search"
-        field.isBezeled = false
-        field.drawsBackground = false
+        field.isBezeled = true
+        field.drawsBackground = true
         field.focusRingType = .none
         field.sendsWholeSearchString = false
         field.sendsSearchStringImmediately = true

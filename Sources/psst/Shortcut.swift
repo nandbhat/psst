@@ -4,10 +4,10 @@ import Carbon
 @MainActor
 final class Shortcuts {
     enum Chord: UInt32 {
-        case history = 1, stack, paste
+        case history = 1, stack, paste, historyAlternate
 
         var key: UInt32 { UInt32(self == .stack ? kVK_ANSI_C : kVK_ANSI_V) }
-        var modifiers: UInt32 { UInt32(self == .paste ? cmdKey : cmdKey | shiftKey) }
+        var modifiers: UInt32 { UInt32(self == .paste ? cmdKey : (self == .historyAlternate ? cmdKey | shiftKey | optionKey : cmdKey | shiftKey)) }
     }
 
     private var keys: [Chord: EventHotKeyRef] = [:]

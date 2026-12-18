@@ -26,7 +26,7 @@ public struct ClipContent: Hashable {
         return text.utf8.count + rich + metadata + (image?.data.count ?? 0)
     }
 
-    public var plain: ClipContent { isText ? ClipContent(text) : self }
+    public var plain: ClipContent { (isText || image?.hasPlainText == true) ? ClipContent(text) : self }
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.text.utf8.elementsEqual(rhs.text.utf8) && lhs.rtf == rhs.rtf &&
@@ -59,11 +59,23 @@ public struct ClipContent: Hashable {
     }
 }
 
+public enum ClipboardRead {
+    case value(ClipContent), ignored, tooLarge, unsupported
+}
+
 @MainActor
 public protocol TextClipboard {
     var changeCount: Int { get }
     func readContent(limit: Int) -> ClipContent?
     func writeContent(_ content: ClipContent) -> Bool
+    func readForCapture(limit: Int) -> ClipboardRead
+}
+
+extension TextClipboard {
+    public func readForCapture(limit: Int) -> ClipboardRead {
+        guard let content = readContent(limit: limit) else { return .ignored }
+        return content.byteCount > limit ? .tooLarge : .value(content)
+    }
 }
 
 extension NSPasteboard: TextClipboard {
@@ -73,9 +85,19 @@ extension NSPasteboard: TextClipboard {
     ].map { NSPasteboard.PasteboardType($0) })
 
     public func readContent(limit: Int) -> ClipContent? {
-        guard let entries = pasteboardItems,
-              entries.allSatisfy({ Self.ignoredTypes.isDisjoint(with: $0.types) }) else { return nil }
-        return ClipContent.readItems(entries, limit: limit)
+        guard case .value(let content) = readForCapture(limit: limit) else { return nil }
+        return content
+    }
+
+    public func readForCapture(limit: Int) -> ClipboardRead {
+        guard let entries = pasteboardItems, !entries.isEmpty,
+              entries.allSatisfy({ Self.ignoredTypes.isDisjoint(with: $0.types) }) else { return .ignored }
+        if entries.contains(where: { $0.types.contains(.fileURL) }) {
+            guard let group = ClipContent.readItems(entries, limit: .max) else { return .unsupported }
+            return group.byteCount > limit ? .tooLarge : .value(group)
+        }
+        guard entries.count == 1 else { return .unsupported }
+        return ClipContent.readForCapture(entries[0], limit: limit)
     }
 
     public func writeContent(_ content: ClipContent) -> Bool {
@@ -88,28 +110,48 @@ extension NSPasteboard: TextClipboard {
 extension ClipContent {
     public static func read(from item: NSPasteboardItem, limit: Int) -> ClipContent? {
         if item.types.contains(.fileURL) { return readItems([item], limit: limit) }
-        for format in ClipImage.Format.allCases {
-            let type = NSPasteboard.PasteboardType(format.rawValue)
-            guard item.types.contains(type), let data = item.data(forType: type),
-                  let image = ClipImage(data, limit: limit) else { continue }
-            let value = ClipContent("Image · \(image.width) × \(image.height)", image: image)
-            if value.byteCount <= limit { return value }
-        }
-        return ClipContent.capture(text: item.string(forType: .string), rtf: item.data(forType: .rtf),
-                                   html: item.data(forType: .html), url: item.string(forType: .URL),
-                                   limit: limit)
+        guard case .value(let result) = readForCapture(item, limit: limit) else { return nil }
+        return result
     }
 
+    fileprivate static func readForCapture(_ item: NSPasteboardItem, limit: Int) -> ClipboardRead {
+        let text = item.string(forType: .string)
+        let plain = text.flatMap { $0.isEmpty ? nil : $0 }
+        let rtf = item.data(forType: .rtf)
+        let html = item.data(forType: .html)
+        let url = item.string(forType: .URL)
+        guard (plain?.utf8.count ?? 0) + (rtf?.count ?? 0) + (html?.count ?? 0) <= limit else { return .tooLarge }
+        var oversized = false
+        var offeredImage = false
+        for format in ClipImage.Format.allCases {
+            let type = NSPasteboard.PasteboardType(format.rawValue)
+            guard item.types.contains(type) else { continue }
+            offeredImage = true
+            guard let data = item.data(forType: type) else { continue }
+            guard data.count <= limit else { oversized = true; continue }
+            guard let image = ClipImage(data, limit: limit, hasPlainText: plain != nil) else { continue }
+            let value = ClipContent(plain ?? "Image · \(image.width) x \(image.height)",
+                                    rtf: rtf, html: html, url: webAddress(url), image: image)
+            // Don't silently keep only one representation when the whole item exceeds the limit.
+            if value.byteCount <= limit { return .value(value) }
+            oversized = true
+        }
+        if oversized { return .tooLarge }
+        guard let value = ClipContent.capture(text: text, rtf: rtf, html: html, url: url, limit: .max) else {
+            return offeredImage || rtf != nil || html != nil ? .unsupported : .ignored
+        }
+        return value.byteCount <= limit ? .value(value) : .tooLarge
+    }
     public func pasteboardItem() -> NSPasteboardItem? {
         guard files == nil else { return nil }
         let item = NSPasteboardItem()
-        if let image {
-            return item.setData(image.data, forType: .init(image.format.rawValue)) ? item : nil
-        }
+        if let image, !item.setData(image.data, forType: .init(image.format.rawValue)) { return nil }
         if let data = self.rtf, !item.setData(data, forType: .rtf) { return nil }
         if let data = self.html, !item.setData(data, forType: .html) { return nil }
         if let url = self.url, !item.setString(url, forType: .URL) { return nil }
-        guard item.setString(self.text, forType: .string) else { return nil }
+        if image == nil || image?.hasPlainText == true {
+            guard item.setString(self.text, forType: .string) else { return nil }
+        }
         return item
     }
 }

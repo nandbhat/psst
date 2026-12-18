@@ -2,6 +2,23 @@ import AppKit
 import ClipboardCore
 
 extension HistoryChecks {
+    static func testTextInsertion() {
+        _ = NSApplication.shared
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let destination = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        let writer = ClipboardHistory(board: board)
+        for value in ["Plain text", "🤫 Café 👋", "1\n2"] {
+            destination.string = "Prefix  Suffix"
+            destination.setSelectedRange(NSRange(location: 7, length: 0))
+            let pending = writer.preparePaste(value, target: 42)!
+            let result = pending.finish(frontmost: 42, allowed: true) { _ in
+                destination.readSelection(from: board, type: .string)
+            }
+            precondition(result == .sent && destination.string == "Prefix " + value + " Suffix")
+        }
+    }
+
     // Simulate the receiver reading the clipboard immediately. No system keys or global clipboard.
     static func testOrderedForm() {
         let board = MemoryClipboard()

@@ -4,10 +4,16 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let history = ClipboardHistory(file: FileManager.default.urls(
+    private static let database = FileManager.default.urls(
         for: .applicationSupportDirectory, in: .userDomainMask
-    )[0].appendingPathComponent("psst/history.sqlite"))
+    )[0].appendingPathComponent("psst/history.sqlite")
+    private let history = ClipboardHistory(file: AppDelegate.database)
+    private var needsSetup = false
+    private var lastIssue: (ClipboardHistory.CaptureIssue, TimeInterval)?
+    private var captureNotice: PasteNotice?
     private var settingsWindow: NSWindow?
+    private var welcomeWindow: NSWindow?
+    private let welcomeKey = "hasSeenWelcome"
     private let policyKey = "historyPolicy"
     private var removalRevision = 0
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -19,12 +25,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var manualOnly = false
     private var timer: Timer?
     private var schedule = CaptureSchedule()
+    private var historyChord: Shortcuts.Chord { UserDefaults.standard.bool(forKey: "alternateHistoryShortcut") ? .historyAlternate : .history }
+    @objc private func toggleHistoryShortcut() {
+        let useAlternate = historyChord == .history
+        shortcuts.unregister(historyChord)
+        UserDefaults.standard.set(useAlternate, forKey: "alternateHistoryShortcut")
+        shortcuts.register(historyChord) { [weak self] in self?.togglePanel() }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let data = UserDefaults.standard.data(forKey: policyKey),
-           let settings = try? JSONDecoder().decode(HistoryPolicy.self, from: data) {
-            history.configure(settings)
+        if let data = UserDefaults.standard.data(forKey: policyKey) {
+            if let settings = try? JSONDecoder().decode(HistoryPolicy.self, from: data) {
+                history.configure(settings)
+            } else {
+                // A damaged preference could contain exclusions. Never silently capture without them.
+                history.togglePause()
+                report(.saveFailed)
+            }
+        } else if FileManager.default.fileExists(atPath: Self.database.path) ||
+                    UserDefaults.standard.bool(forKey: welcomeKey) {
+            // Beta 1 enabled saving by default without writing a preference.
+            var oldDefaults = HistoryPolicy()
+            oldDefaults.persistent = true
+            history.configure(oldDefaults)
+        } else {
+            needsSetup = true
+            history.togglePause()
         }
+        history.onCaptureIssue = { [weak self] issue in self?.report(issue) }
+        if history.storageFailed { report(.saveFailed) }
         history.onRemove = { [weak self] removed in
             guard let self else { return }
             self.removalRevision += 1
@@ -44,15 +73,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.autoenablesItems = false
         menu.delegate = self
         status.menu = menu
-        shortcuts.register(.history) { [weak self] in self?.togglePanel() }
+        shortcuts.register(historyChord) { [weak self] in self?.togglePanel() }
         shortcuts.register(.stack) { [weak self] in self?.toggleStack() }
         panel.onDismiss = { [weak self] in self?.refreshStack() }
         updateIcon()
         scheduleCapture()
+        if !UserDefaults.standard.bool(forKey: welcomeKey) { showWelcome() }
+    }
+
+    private func report(_ issue: ClipboardHistory.CaptureIssue) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let (previous, time) = lastIssue, previous == issue, now - time < 10 { return }
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+                ?? NSScreen.main else { return }
+        lastIssue = (issue, now)
+        let message: String
+        switch issue {
+        case .tooLarge: message = "Skipped copy · Over the \(history.policy.maxBytes / 1_048_576) MiB history limit"
+        case .pinsFull: message = "Skipped copy · Unpin items or increase the history limit"
+        case .unsupported: message = "Skipped copy · Unsupported clipboard format"
+        case .saveFailed: message = "Storage error · Check History & Privacy"
+        }
+        captureNotice?.orderOut(nil)
+        captureNotice = PasteNotice(message: message, anchor: screen.visibleFrame)
     }
 
     private func scheduleCapture() {
-        let interval = schedule.interval(at: ProcessInfo.processInfo.systemUptime, collecting: stack.collecting)
+        guard !needsSetup else { return }
+        let interval = history.isPaused ? 1.0 : schedule.interval(at: ProcessInfo.processInfo.systemUptime, collecting: stack.collecting)
         guard timer?.timeInterval != interval else { return }
         timer?.invalidate()
         let timer = Timer(fire: Date(timeIntervalSinceNow: interval), interval: interval, repeats: true) { [weak self] _ in
@@ -77,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleStack() {
+        guard !needsSetup else { showWelcome(); return }
         guard !panel.isEditing else { NSSound.beep(); return }
         if stack.active {
             cancelStack()
@@ -143,15 +192,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let automatic = shortcuts.registered(.paste)
         let target = NSWorkspace.shared.frontmostApplication
         let pid = target?.processIdentifier
+        let focus = automatic && target != NSRunningApplication.current && DirectPaste.allowed ? pid.flatMap { PasteFocus(pid: $0) } : nil
         let clipboard = history
         var copied = false
         let delivered = stack.advance(delivery) { text in
             guard let pending = clipboard.preparePaste(text, target: pid) else { return false }
             let permitted = automatic && target != NSRunningApplication.current && DirectPaste.allowed
-            let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            switch pending.finish(frontmost: frontmost, allowed: permitted, send: DirectPaste.send) {
+            switch pending.finish(frontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                                  allowed: permitted, focusMatches: { focus?.matches() ?? true }, send: DirectPaste.send) {
             case .sent: return true
-            case .clipboardChanged: return false
+            case .clipboardChanged, .alreadyFinished: return false
             case .copied: copied = true; return true
             }
         }
@@ -168,6 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func togglePanel() {
+        guard !needsSetup else { showWelcome(); return }
         if panel.isVisible {
             panel.dismiss()
             return
@@ -176,21 +227,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         notice?.orderOut(nil)
         let front = NSWorkspace.shared.frontmostApplication
         let target = front == NSRunningApplication.current ? nil : front
+        let canPaste = target != nil && DirectPaste.allowed
+        let focus = canPaste ? target.flatMap { PasteFocus(pid: $0.processIdentifier) } : nil
         panel.show(history.clips, paused: history.isPaused,
-                   canPaste: target != nil && DirectPaste.allowed,
+                   canPaste: canPaste,
                    startStack: { [weak self] in self?.toggleStack() }) { [weak self] text in
             guard let self, let pending = self.history.preparePaste(text, target: target?.processIdentifier)
             else { return false }
-            if self.stack.active && !DirectPaste.allowed { self.manualOnly = true }
+            if self.stack.active && (!canPaste || !DirectPaste.allowed) { self.manualOnly = true }
             let revision = self.removalRevision
             let anchor = self.panel.frame
             // Allow AppKit to return keyboard focus before sending the shortcut.
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(75)) { [weak self] in
-                guard let self, !self.panel.isVisible, self.removalRevision == revision else { return }
-                let allowed = DirectPaste.allowed && target?.isTerminated == false && NSApp.keyWindow == nil
-                let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
-                switch pending.finish(frontmost: frontmost, allowed: allowed, send: DirectPaste.send) {
-                case .sent: break
+                guard let self, !self.panel.isVisible else { return }
+                let allowed = canPaste && DirectPaste.allowed && target?.isTerminated == false &&
+                    NSApp.keyWindow == nil && self.removalRevision == revision
+                switch pending.finish(frontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                                      allowed: allowed, focusMatches: { focus?.matches() ?? true }, send: DirectPaste.send) {
+                case .sent, .alreadyFinished: break
                 case .copied:
                     if self.stack.active {
                         self.manualOnly = true
@@ -207,8 +261,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateIcon() {
-        let name = history.isPaused ? "pause.circle" : "clipboard"
-        status.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: "psst")
+        let image = history.isPaused
+            ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "psst")
+            : Bundle.main.url(forResource: "psst-menu", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+        image?.size = NSSize(width: 18, height: 18)
+        image?.isTemplate = true
+        status.button?.image = image ?? NSImage(systemSymbolName: "clipboard", accessibilityDescription: "psst")
         status.button?.toolTip = history.isPaused ? "psst — Capture paused" : "psst"
     }
 
@@ -222,8 +280,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return item
         }
 
-        _ = add(!shortcuts.registered(.history) ? "Open History" : "Open History     ⇧⌘V", #selector(togglePanel))
-        if !shortcuts.registered(.history) { _ = add("⇧⌘V unavailable") }
+        if needsSetup {
+            _ = add("Set Up psst…", #selector(showWelcome))
+            _ = add("Quit psst", #selector(quit), key: "q")
+            return
+        }
+        _ = add(!shortcuts.registered(historyChord) ? "Open History" : (historyChord == .historyAlternate ? "Open History (Option-Shift-Command-V)" : "Open History (Shift-Command-V)"), #selector(togglePanel))
+        if !shortcuts.registered(historyChord) { _ = add("History shortcut unavailable") }
+        let alternateShortcut = add("Use Alternate History Shortcut (Option-Shift-Command-V)", #selector(toggleHistoryShortcut))
+        alternateShortcut.state = historyChord == .historyAlternate ? .on : .off
         let stackTitle = stack.active ? "Cancel Paste Stack" : "Collect Paste Stack"
         add(stackTitle + (shortcuts.registered(.stack) ? "     ⇧⌘C" : ""), #selector(toggleStack))
             .isEnabled = stack.active || !history.isPaused
@@ -233,8 +298,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !DirectPaste.allowed {
             _ = add("Open Accessibility Settings for Direct Paste…", #selector(openAccessibility))
         }
-        _ = add("Privacy & Retention…", #selector(openSettings), key: ",")
-        if history.storageFailed { _ = add("Storage error · Check Privacy & Retention") }
+        _ = add("History & Privacy…", #selector(openSettings), key: ",")
+        _ = add("Getting Started…", #selector(showWelcome))
+        if history.storageFailed { _ = add("Storage error · Check History & Privacy") }
         _ = add(history.isPaused ? "Resume Capture" : "Pause Capture", #selector(togglePause))
         menu.addItem(.separator())
         if history.clips.isEmpty {
@@ -259,6 +325,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         _ = add("Quit psst", #selector(quit), key: "q")
     }
+    @objc private func showWelcome() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = welcomeWindow, window.isVisible { window.makeKeyAndOrderFront(nil); return }
+        let view = WelcomeView(shortcut: historyChord == .history ? "⇧⌘V" : "⌥⇧⌘V",
+                               shortcutAvailable: shortcuts.registered(historyChord), firstRun: needsSetup,
+                               openSettings: { [weak self] in self?.openSettings() },
+                               finish: { [weak self] in self?.finishWelcome(save: $0) })
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.styleMask = [.titled, .closable]
+        window.title = "Welcome to psst"
+        window.isReleasedWhenClosed = false
+        window.center()
+        welcomeWindow = window
+        window.makeKeyAndOrderFront(nil)
+    }
+    private func finishWelcome(save: Bool) {
+        if needsSetup {
+            var settings = HistoryPolicy()
+            settings.persistent = save
+            if save { history.configure(settings) } else { history.configure(HistoryPolicy()) }
+            if history.storageFailed && save {
+                showStorageError()
+                return
+            }
+            if let data = try? JSONEncoder().encode(settings) {
+                UserDefaults.standard.set(data, forKey: policyKey)
+            }
+            needsSetup = false
+            history.togglePause() // Ignore everything copied before Get Started.
+            updateIcon()
+            scheduleCapture()
+        }
+        UserDefaults.standard.set(true, forKey: welcomeKey)
+        welcomeWindow?.close()
+    }
+
+    private func showStorageError() {
+        let alert = NSAlert()
+        alert.messageText = "Couldn’t update saved history"
+        alert.informativeText = "Check Keychain access and the psst folder in Application Support. Existing data may still be on disk. Retry with encrypted saving enabled."
+        alert.runModal()
+    }
 
     @objc private func openSettings() {
         NSApp.activate(ignoringOtherApps: true)
@@ -266,7 +374,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let view = PrivacySettings(draft: SettingsDraft(history.policy), apply: { [weak self] settings in
+        var draft = history.policy
+        if history.storageFailed { draft.persistent = true }
+        let view = PrivacySettings(draft: SettingsDraft(draft), apply: { [weak self] settings in
             guard let self else { return }
             let required = self.history.clips.reduce(0) { bytes, clip in
                 guard clip.pinned, clip.bundleID.flatMap({ settings.excludedApps[$0] }) == nil else { return bytes }
@@ -280,21 +390,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 return
             }
             self.history.configure(settings)
+            if self.history.storageFailed {
+                self.showStorageError()
+                return
+            }
             if let data = try? JSONEncoder().encode(settings) {
                 UserDefaults.standard.set(data, forKey: self.policyKey)
             }
-            if self.history.storageFailed {
-                let alert = NSAlert()
-                alert.messageText = "Could not update local history"
-                alert.informativeText = "The database may still contain old clips. Check access to ~/Library/Application Support/psst and try again."
-                alert.runModal()
-            } else {
-                self.settingsWindow?.close()
-            }
+            self.settingsWindow?.close()
         }, cancel: { [weak self] in self?.settingsWindow?.close() })
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.styleMask = [.titled, .closable]
-        window.title = "psst — Privacy & Retention"
+        window.title = "psst — History & Privacy"
         window.isReleasedWhenClosed = false
         window.center()
         settingsWindow = window
@@ -311,7 +418,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let id = sender.representedObject as? UUID,
               let clip = history.clips.first(where: { $0.id == id }),
               history.copy(clip.content) else {
-            NSSound.beep()
+            if let screen = NSScreen.main {
+                notice?.orderOut(nil)
+                notice = PasteNotice(message: "Couldn’t copy this clip. Check the original file or try again.",
+                                     anchor: screen.visibleFrame)
+            }
             return
         }
         if stack.active { manualOnly = true; refreshStack() }

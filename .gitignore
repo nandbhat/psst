@@ -6,3 +6,10 @@
 *.bundle
 *.xcuserstate
 xcuserdata/
+
+# Local release artifacts and working backups
+*.dmg
+*.dmg.sha256
+/psst-*.zip
+/*.pre-*
+/*.before-*

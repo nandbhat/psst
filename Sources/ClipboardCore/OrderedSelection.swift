@@ -26,6 +26,12 @@ public struct OrderedSelection {
             if !ids.contains(id) { ids.append(id) }
         }
     }
+    public mutating func selectRange(from startID: UUID, to target: UUID, visible: [UUID]) {
+        guard let start = visible.firstIndex(of: startID), let end = visible.firstIndex(of: target) else { return }
+        ids = Array(visible[min(start, end)...max(start, end)])
+        anchor = startID
+    }
+
 
     // List drops refer to a gap in the original list, before removing the row.
     public mutating func move(from source: Int, toGap gap: Int) {

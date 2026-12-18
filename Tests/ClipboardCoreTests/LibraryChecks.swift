@@ -13,7 +13,7 @@ extension HistoryChecks {
         policy.maxItems = 1
         policy.lifetime = 15
         func reopen() -> ClipboardHistory {
-            let h = ClipboardHistory(board: board, file: file, now: { date })
+            let h = ClipboardHistory(board: board, file: file, keyProvider: testKey, now: { date })
             h.configure(policy)
             precondition(!h.storageFailed)
             return h

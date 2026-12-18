@@ -11,7 +11,7 @@ Freeze new features while we verify the everyday workflow. A change should make 
 - [ ] Measure a release build with 100 text clips. Target under 100 ms from shortcut to visible panel, 50 ms from keystroke to visible search results and 100 ms from copy to capture. Target idle CPU below 0.5% and memory below 50 MB. Keep network requests at zero.
 - [ ] Prepare the open-source release after these checks. Revisit shortcut conflicts and launch at login based on everyday use. Defer compact mode and display preferences.
 
-These are targets. Polling runs every 400 ms when idle and every 50 ms while collecting a stack or within 1.5 seconds of a captured copy. Opening history checks immediately. The first copy after idle can still exceed the latency target. Measure actual latency, missed copies and CPU use during bursts and at idle.
+These are targets. Polling runs every 75 ms when idle and every 30 ms while collecting a stack or within 1.5 seconds of a captured copy. Opening history checks immediately. The first copy after idle can still exceed the latency target. Measure actual latency, missed copies and CPU use during bursts and at idle.
 
 ### Offscreen baseline
 
@@ -21,7 +21,7 @@ In a separate comparison on the same machine, moving image previews off the main
 
 ## The first workflow to test
 
-Copy a name, an email address and a company. Open psst with ⇧⌘V. Select company, name and email, in that order. Each card shows its position. Move email to second place. Start a stack with ⇧⌘C. In a form, press ⌘V, Tab, ⌘V, Tab, ⌘V. The fields should contain company, email and name. The next ⌘V should behave normally.
+Copy a name, an email address and a company. Open psst with ⇧⌘V. Mark company, email and name in that order. Each card shows its position at the bottom-right. Start a stack via the … menu or ⇧⌘C. In a form, press ⌘V, Tab, ⌘V, Tab, ⌘V. The fields should contain company, email and name. The next ⌘V should behave normally.
 
 Repeat with Paste All in a text editor. Expect the same three values on separate lines. Neither action should create duplicate history entries.
 
@@ -35,8 +35,8 @@ Each checkbox is a separate piece of work. Checked items are implemented. Live m
 - [x] 02 · Open history. Show a horizontal strip of cards at the bottom of the active display with ⇧⌘V. Show text, source app when available and copy time. Navigate with arrows, dismiss with Escape and return focus to the previous app.
 - [x] 03 · Paste one clip. Return or double-click pastes at the previous cursor. With Accessibility access off, copy the item and explain how to paste manually. Ignore psst's own clipboard writes.
 - [x] 04 · Choose the order. ⌘-click or a keyboard toggle adds a card to the end of the selection. Shift-click adds a range from anchor to target. Show numbered badges. Deselecting closes gaps. Reselecting appends. Keep selection independent of history sorting and search.
-- [x] 05 · Review and reorder. Show the selection as a compact list. Drag rows or use keyboard controls to move items. Allow removal, reversal and clearing without deleting history.
-- [x] 06 · Paste All options. Offer newline (default), space, tab, comma, no separator and custom text. Preview the result.
+- 05 · Selection details (not in the compact panel). The former list and reorder controls are not exposed. Change order by unmarking and re-marking clips.
+- 06 · Paste All options (compact panel). Text Paste All uses newlines; separator selection and a combined preview are not exposed.
 - [x] 07 · Paste Stack. ⇧⌘C starts a stack from the selection or starts collecting new copies in copy order. Preserve repeats in a stack. Show the next item and remaining count. Advance once per ⌘V while active. End on completion or cancellation. Provide an explicit next-item control when automatic advancement is unavailable.
 - [x] 08 · Manage a running stack. Reorder remaining rows, paste a row out of turn, skip, undo the last stack change, paste the remainder or cancel. Undo restores queue state only. Clear History also clears the stack.
 - [x] 09 · Find clips. Type to search locally, filter by source app and use ⌘1–9 for visible results while the panel is open.
@@ -57,4 +57,4 @@ Each checkbox is a separate piece of work. Checked items are implemented. Live m
 
 ## Reference workflows
 
-[Paste on Mac](https://pasteapp.io/help/paste-on-mac) and [Paste Stack updates](https://pasteapp.io/updates) inform the interactions. Numbered selection rules and separator choices above are psst design decisions.
+[Paste on Mac](https://pasteapp.io/help/paste-on-mac) and [Paste Stack updates](https://pasteapp.io/updates) inform the interactions. Numbered selection rules are psst design decisions.

@@ -3,6 +3,36 @@ import Carbon
 import ClipboardCore
 import SwiftUI
 
+// Some apps expose only the focused window, or no Accessibility element at all.
+// Compare the most specific target we can observe, without reading field values.
+@MainActor
+struct PasteFocus {
+    private let app: AXUIElement
+    private let attribute: CFString
+    private let element: CFTypeRef
+
+    init?(pid: pid_t) {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.04)
+        for attribute in [kAXFocusedUIElementAttribute, kAXFocusedWindowAttribute] {
+            var value: CFTypeRef?
+            if AXUIElementCopyAttributeValue(app, attribute as CFString, &value) == .success, let value {
+                self.app = app
+                self.attribute = attribute as CFString
+                element = value
+                return
+            }
+        }
+        return nil
+    }
+
+    func matches() -> Bool {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, attribute, &value) == .success, let value else { return false }
+        return CFEqual(element, value)
+    }
+}
+
 @MainActor
 enum DirectPaste {
     static var allowed: Bool {

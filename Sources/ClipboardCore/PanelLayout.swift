@@ -1,8 +1,13 @@
 import Foundation
 
 public enum PanelLayout {
-    public static func frame(in screen: CGRect, preview: Bool = false, inspecting: Bool = false) -> CGRect {
-        screen.insetBy(dx: 12, dy: 12).divided(atDistance: inspecting ? 540 : (preview ? 432 : 308), from: .minYEdge).slice
+    public static func isCompactInspection(text: String, hasMedia: Bool) -> Bool {
+        let sample = text.prefix(241)
+        return !hasMedia && sample.count <= 240 && sample.filter(\.isNewline).count < 5
+    }
+
+    public static func frame(in screen: CGRect, preview: Bool = false, inspecting: Bool = false, compactInspection: Bool = false) -> CGRect {
+        screen.insetBy(dx: 12, dy: 12).divided(atDistance: inspecting ? (compactInspection ? 308 : 540) : (preview ? 432 : 308), from: .minYEdge).slice
     }
 
     public static func noticeFrame(size: CGSize, stack: CGRect, screen: CGRect) -> CGRect {

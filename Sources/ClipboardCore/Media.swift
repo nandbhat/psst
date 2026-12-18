@@ -20,8 +20,10 @@ public struct ClipImage: Codable, Hashable {
     public let format: Format
     public let width: Int
     public let height: Int
+    // Nil for older or image-only clips; true only when the source supplied text.
+    public let hasPlainText: Bool?
 
-    public init?(_ data: Data, limit: Int) {
+    public init?(_ data: Data, limit: Int, hasPlainText: Bool = false) {
         guard data.count <= limit, let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source), let format = Format(rawValue: type as String),
               let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -32,6 +34,7 @@ public struct ClipImage: Codable, Hashable {
         self.data = data
         self.width = width
         self.height = height
+        self.hasPlainText = hasPlainText ? true : nil
     }
 
     public func thumbnail(maxPixels: Int) -> CGImage? {

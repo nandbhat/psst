@@ -11,6 +11,6 @@ public struct CaptureSchedule {
     }
 
     public func interval(at uptime: TimeInterval, collecting: Bool) -> TimeInterval {
-        collecting || uptime < fastUntil ? 0.05 : 0.4
+        collecting || uptime < fastUntil ? 0.03 : 0.075
     }
 }

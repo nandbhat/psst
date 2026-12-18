@@ -74,7 +74,7 @@ struct LibraryEditor: View {
                 Text("Saves an independent plain-text copy. Removing the original or excluding its app will not remove the snippet.").font(.callout)
             }
             if !draft.error.isEmpty { Text(draft.error).foregroundStyle(.red) }
-            Text(persistent ? "Saved locally on this Mac." : "Memory only. Enable local history in Privacy & Retention to keep changes after quit.")
+            Text(persistent ? "Saved locally on this Mac." : "Memory only. Enable local history in History & Privacy to keep changes after quit.")
                 .foregroundStyle(.secondary).font(.callout)
             HStack {
                 Spacer()

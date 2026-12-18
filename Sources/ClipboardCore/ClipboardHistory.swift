@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import AppKit
 
@@ -32,37 +33,55 @@ public final class ClipboardHistory {
     public private(set) var isPaused = false
     public private(set) var policy = HistoryPolicy()
     public private(set) var storageFailed = false
+    public enum CaptureIssue: Equatable { case tooLarge, pinsFull, unsupported, saveFailed }
+    public var onCaptureIssue: ((CaptureIssue) -> Void)?
     public var onRemove: (([Clip]) -> Void)?
     private let board: TextClipboard
     private var lastChange: Int
     private var store: HistoryStore?
+    private var couldNotOpen = false
+    private var erasePending = false
     private let now: () -> Date
 
     public init(board: TextClipboard = NSPasteboard.general, file: URL? = nil,
+                keyProvider: ((Bool) throws -> SymmetricKey)? = nil,
                 now: @escaping () -> Date = Date.init) {
         self.board = board
         self.now = now
-        store = file.map(HistoryStore.init)
+        store = file.map { HistoryStore(file: $0, keyProvider: keyProvider ?? HistoryKey.load) }
         lastChange = board.changeCount
     }
 
     public func configure(_ settings: HistoryPolicy) {
         let opening = settings.persistent && !policy.persistent
+        let disabling = !settings.persistent && policy.persistent
         policy = settings
         do {
             if opening {
                 guard var disk = store else { throw CocoaError(.fileNoSuchFile) }
                 let restored = try disk.load()
                 store = disk
+                couldNotOpen = false
+                erasePending = false
                 boards = Array(Set(boards + disk.boards)).sorted()
                 let ids = Set(clips.map(\.id))
                 clips += restored.filter { !ids.contains($0.id) }
             } else if !settings.persistent {
-                try store?.erase()
+                guard !couldNotOpen else { throw CocoaError(.fileReadNoPermission) }
+                if disabling || erasePending {
+                    erasePending = true
+                    try store?.erase()
+                    erasePending = false
+                }
             }
             storageFailed = false
         } catch {
             storageFailed = true
+            if opening {
+                // A failed first key creation can leave a zero-byte SQLite file.
+                // Preserve any existing library, even if the user clears the in-memory session.
+                couldNotOpen = store?.hasExistingData ?? true
+            }
             policy.persistent = false
         }
         trim()
@@ -88,10 +107,25 @@ public final class ClipboardHistory {
         lastChange = change
         guard !isPaused else { return nil }
         let bundleID = resolveID()
-        guard !excluded(bundleID), let value = board.readContent(limit: policy.maxBytes),
-              !value.text.isEmpty, value.byteCount <= policy.maxBytes,
-              board.changeCount == change else { return nil }
-        return remember(value, source: source(), bundleID: bundleID) ? value : nil
+        guard !excluded(bundleID) else { return nil }
+        let read = board.readForCapture(limit: policy.maxBytes)
+        guard board.changeCount == change else { return nil }
+        switch read {
+        case .ignored: return nil
+        case .tooLarge: onCaptureIssue?(.tooLarge)
+        case .unsupported: onCaptureIssue?(.unsupported)
+        case .value(let value):
+            guard !value.text.isEmpty else { return nil }
+            guard value.byteCount <= policy.maxBytes else { onCaptureIssue?(.tooLarge); return nil }
+            let previouslyFailed = storageFailed
+            guard remember(value, source: source(), bundleID: bundleID) else {
+                onCaptureIssue?(.pinsFull)
+                return nil
+            }
+            if storageFailed && !previouslyFailed { onCaptureIssue?(.saveFailed) }
+            return value
+        }
+        return nil
     }
 
     private func excluded(_ id: String?) -> Bool {
@@ -168,6 +202,7 @@ public final class ClipboardHistory {
             return
         }
         do {
+            guard !couldNotOpen else { throw CocoaError(.fileReadNoPermission) }
             try store?.erase()
             storageFailed = false
         } catch {

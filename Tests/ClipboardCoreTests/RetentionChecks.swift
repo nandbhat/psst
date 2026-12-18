@@ -11,7 +11,7 @@ extension HistoryChecks {
         let board = MemoryClipboard()
         var policy = HistoryPolicy()
         func reopen() -> ClipboardHistory {
-            let result = ClipboardHistory(board: board, file: file, now: { clock })
+            let result = ClipboardHistory(board: board, file: file, keyProvider: testKey, now: { clock })
             result.configure(policy)
             precondition(!result.storageFailed)
             return result
@@ -105,7 +105,7 @@ extension HistoryChecks {
         precondition(history.items == ["new"] && !fm.fileExists(atPath: file.path))
         precondition(reopen().items.isEmpty)
 
-        let bad = ClipboardHistory(board: board, file: folder)
+        let bad = ClipboardHistory(board: board, file: folder, keyProvider: testKey)
         policy.persistent = true
         bad.configure(policy)
         precondition(bad.storageFailed && !bad.policy.persistent)
