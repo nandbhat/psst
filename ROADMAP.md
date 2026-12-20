@@ -1,4 +1,4 @@
-# psst
+# CocoPaste
 
 An open-source, local-only clipboard manager for macOS. Pick clips in any order, see what comes next, then paste them together or one at a time.
 
@@ -21,7 +21,7 @@ In a separate comparison on the same machine, moving image previews off the main
 
 ## The first workflow to test
 
-Copy a name, an email address and a company. Open psst with ⇧⌘V. Mark company, email and name in that order. Each card shows its position at the bottom-right. Start a stack via the … menu or ⇧⌘C. In a form, press ⌘V, Tab, ⌘V, Tab, ⌘V. The fields should contain company, email and name. The next ⌘V should behave normally.
+Copy a name, an email address and a company. Open CocoPaste with ⇧⌘V. Mark company, email and name in that order. Each card shows its position at the bottom-right. Start a stack via the … menu or ⇧⌘C. In a form, press ⌘V, Tab, ⌘V, Tab, ⌘V. The fields should contain company, email and name. The next ⌘V should behave normally.
 
 Repeat with Paste All in a text editor. Expect the same three values on separate lines. Neither action should create duplicate history entries.
 
@@ -33,7 +33,7 @@ Each checkbox is a separate piece of work. Checked items are implemented. Live m
 
 - [x] 01 · Capture plain text. Run as a menu bar app. Keep the latest 100 distinct clips in memory. Recopying moves a clip to the front. Ignore empty, concealed and transient clipboard entries. Include pause, clear and quit.
 - [x] 02 · Open history. Show a horizontal strip of cards at the bottom of the active display with ⇧⌘V. Show text, source app when available and copy time. Navigate with arrows, dismiss with Escape and return focus to the previous app.
-- [x] 03 · Paste one clip. Return or double-click pastes at the previous cursor. With Accessibility access off, copy the item and explain how to paste manually. Ignore psst's own clipboard writes.
+- [x] 03 · Paste one clip. Return or double-click pastes at the previous cursor. With Accessibility access off, copy the item and explain how to paste manually. Ignore CocoPaste's own clipboard writes.
 - [x] 04 · Choose the order. ⌘-click or a keyboard toggle adds a card to the end of the selection. Shift-click adds a range from anchor to target. Show numbered badges. Deselecting closes gaps. Reselecting appends. Keep selection independent of history sorting and search.
 - 05 · Selection details (not in the compact panel). The former list and reorder controls are not exposed. Change order by unmarking and re-marking clips.
 - 06 · Paste All options (compact panel). Text Paste All uses newlines; separator selection and a combined preview are not exposed.
@@ -57,4 +57,4 @@ Each checkbox is a separate piece of work. Checked items are implemented. Live m
 
 ## Reference workflows
 
-[Paste on Mac](https://pasteapp.io/help/paste-on-mac) and [Paste Stack updates](https://pasteapp.io/updates) inform the interactions. Numbered selection rules are psst design decisions.
+[Paste on Mac](https://pasteapp.io/help/paste-on-mac) and [Paste Stack updates](https://pasteapp.io/updates) inform the interactions. Numbered selection rules are CocoPaste design decisions.

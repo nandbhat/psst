@@ -38,7 +38,7 @@ struct PrivacySettings: View {
                     if navigation.page == 0 {
                         Section {
                             Toggle("Save encrypted history on this Mac", isOn: $draft.policy.persistent).toggleStyle(.switch)
-                            Text("psst encrypts clips and board names with a key in your login Keychain. Turning saving off deletes the local database. Clips in memory disappear when you quit.")
+                            Text("CocoPaste encrypts clips and board names with a key in your login Keychain. Turning saving off deletes the local database. Clips in memory disappear when you quit.")
                                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         } header: { Text("Saving history") }
                     } else if navigation.page == 1 {
@@ -70,7 +70,7 @@ struct PrivacySettings: View {
                                 }
                             }
                             Button("Choose apps...", action: chooseApps)
-                            Text("Applying removes existing clips PSST associates with these apps and skips new ones. PSST checks the frontmost app and may miss quick switches. Pause capture during sensitive work.")
+                            Text("Applying removes existing clips CocoPaste associates with these apps and skips new ones. CocoPaste checks the frontmost app and may miss quick switches. Pause capture during sensitive work.")
                                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         } header: { Text("Apps to ignore") }
                     }

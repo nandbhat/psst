@@ -91,6 +91,7 @@ struct HistoryStore {
         return names
     }
 
+    // Part of the on-disk format, independent of the app's display name.
     private static func context(_ id: String) -> Data { Data("psst.history.v1/\(id)".utf8) }
 
     private static func put<T: Encodable>(_ value: T, id: String, key: SymmetricKey, db: OpaquePointer) throws {

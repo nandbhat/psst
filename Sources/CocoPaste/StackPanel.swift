@@ -22,7 +22,7 @@ final class StackPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        title = "psst Paste Stack"
+        title = "CocoPaste Paste Stack"
     }
 
     func update(_ stack: PasteStack, automatic: Bool, perform: @escaping (StackAction) -> Void) {

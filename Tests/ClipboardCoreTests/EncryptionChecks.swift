@@ -67,6 +67,26 @@ extension HistoryChecks {
         }
         try assertPreserved { _ in SymmetricKey(size: .bits256) }
         precondition(open(testKey).clips.first?.details.title == "SyntheticTitle")
+        // Recreate the encrypted rows written by psst Beta 2 using its original format.
+        func betaTwoRow<T: Encodable>(_ id: String, _ value: T) throws -> String {
+            let data = try PropertyListEncoder().encode(value)
+            let box = try AES.GCM.seal(data, using: testKey(false),
+                                       authenticating: Data("psst.history.v1/\(id)".utf8))
+            return box.combined!.map { String(format: "%02x", $0) }.joined()
+        }
+        let oldClip = try betaTwoRow(clip.id.uuidString, clip)
+        let oldBoards = try betaTwoRow("boards", [pin])
+        sql("""
+            UPDATE clips SET payload=X'\(oldClip)' WHERE id='\(clip.id.uuidString)';
+            UPDATE clips SET payload=X'\(oldBoards)' WHERE id='boards';
+            """)
+        let upgraded = open { create in
+            precondition(!create)
+            return testKey(false)
+        }
+        precondition(!upgraded.storageFailed && upgraded.items == [secret] && upgraded.boards == [pin])
+        try upgraded.saveSnippet(title: "Name", text: "Mira Chen")
+        precondition(open(testKey).clips.first?.source == "CocoPaste")
         sql("UPDATE clips SET payload=zeroblob(length(payload)) WHERE id != 'boards'")
         try assertPreserved(testKey)
     }

@@ -11,5 +11,6 @@ xcuserdata/
 *.dmg
 *.dmg.sha256
 /psst-*.zip
+/CocoPaste-*.zip
 /*.pre-*
 /*.before-*

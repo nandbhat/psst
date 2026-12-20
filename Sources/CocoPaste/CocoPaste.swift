@@ -4,6 +4,7 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    // Keep the original location so existing libraries open in place.
     private static let database = FileManager.default.urls(
         for: .applicationSupportDirectory, in: .userDomainMask
     )[0].appendingPathComponent("psst/history.sqlite")
@@ -262,12 +263,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func updateIcon() {
         let image = history.isPaused
-            ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "psst")
-            : Bundle.main.url(forResource: "psst-menu", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+            ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "CocoPaste")
+            : Bundle.main.url(forResource: "CocoPaste-menu", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
         image?.size = NSSize(width: 18, height: 18)
         image?.isTemplate = true
-        status.button?.image = image ?? NSImage(systemSymbolName: "clipboard", accessibilityDescription: "psst")
-        status.button?.toolTip = history.isPaused ? "psst — Capture paused" : "psst"
+        status.button?.image = image ?? NSImage(systemSymbolName: "clipboard", accessibilityDescription: "CocoPaste")
+        status.button?.toolTip = history.isPaused ? "CocoPaste — Capture paused" : "CocoPaste"
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -281,8 +282,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         if needsSetup {
-            _ = add("Set Up psst…", #selector(showWelcome))
-            _ = add("Quit psst", #selector(quit), key: "q")
+            _ = add("Set Up CocoPaste…", #selector(showWelcome))
+            _ = add("Quit CocoPaste", #selector(quit), key: "q")
             return
         }
         _ = add(!shortcuts.registered(historyChord) ? "Open History" : (historyChord == .historyAlternate ? "Open History (Option-Shift-Command-V)" : "Open History (Shift-Command-V)"), #selector(togglePanel))
@@ -323,7 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if hasSaved {
             _ = add("Clear History Including Pins…", #selector(clearAll))
         }
-        _ = add("Quit psst", #selector(quit), key: "q")
+        _ = add("Quit CocoPaste", #selector(quit), key: "q")
     }
     @objc private func showWelcome() {
         NSApp.activate(ignoringOtherApps: true)
@@ -334,7 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                finish: { [weak self] in self?.finishWelcome(save: $0) })
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.styleMask = [.titled, .closable]
-        window.title = "Welcome to psst"
+        window.title = "Welcome to CocoPaste"
         window.isReleasedWhenClosed = false
         window.center()
         welcomeWindow = window
@@ -364,7 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func showStorageError() {
         let alert = NSAlert()
         alert.messageText = "Couldn’t update saved history"
-        alert.informativeText = "Check Keychain access and the psst folder in Application Support. Existing data may still be on disk. Retry with encrypted saving enabled."
+        alert.informativeText = "Check Keychain access and ~/Library/Application Support/psst. Existing data may still be on disk. Retry with encrypted saving enabled."
         alert.runModal()
     }
 
@@ -401,7 +402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }, cancel: { [weak self] in self?.settingsWindow?.close() })
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.styleMask = [.titled, .closable]
-        window.title = "psst — History & Privacy"
+        window.title = "CocoPaste — History & Privacy"
         window.isReleasedWhenClosed = false
         window.center()
         settingsWindow = window
@@ -460,7 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 }
 
 @main
-enum Psst {
+enum CocoPaste {
     @MainActor static func main() {
         let application = NSApplication.shared
         let delegate = AppDelegate()

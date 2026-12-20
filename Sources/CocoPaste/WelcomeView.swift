@@ -21,7 +21,7 @@ struct WelcomeView: View {
             Image(nsImage: NSApplication.shared.applicationIconImage)
                 .resizable().interpolation(.high).frame(width: 68, height: 68)
                 .accessibilityHidden(true)
-            Text("Welcome to psst").font(.system(size: 25, weight: .bold))
+            Text("Welcome to CocoPaste").font(.system(size: 25, weight: .bold))
             VStack(alignment: .leading, spacing: 14) {
                 Label(shortcutAvailable ? "Open history with \(shortcut)" : "Open history from the menu bar",
                       systemImage: "rectangle.stack").font(.headline)
@@ -49,7 +49,7 @@ struct WelcomeView: View {
                 }
                 Text(options.directPaste
                      ? "Return pastes into your previous app. You can change Accessibility access in System Settings."
-                     : "Return copies the clip. Press ⌘V to paste. For one-step pasting, Accessibility lets psst control other apps and monitor input.")
+                     : "Return copies the clip. Press ⌘V to paste. For one-step pasting, Accessibility lets CocoPaste control other apps and monitor input.")
                     .foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)

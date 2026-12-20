@@ -1,5 +1,5 @@
 import AppKit
-let source = NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: "Assets/psst-logo.png")))!
+let source = NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: "Assets/CocoPaste-logo.png")))!
 let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 960, pixelsHigh: 960, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
 let bytes = image.bitmapData!
 for y in 0..<960 {
@@ -10,4 +10,4 @@ let offset = y * image.bytesPerRow + x * 4
 bytes[offset] = 0; bytes[offset + 1] = 0; bytes[offset + 2] = 0; bytes[offset + 3] = UInt8(max(0, min(1, a)) * 255)
 }
 }
-try! image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "Assets/psst-menu-template.png"))
+try! image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "Assets/CocoPaste-menu-template.png"))

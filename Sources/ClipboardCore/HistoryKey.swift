@@ -8,6 +8,7 @@ enum HistoryKey {
     static func load(allowCreation: Bool) throws -> SymmetricKey {
         let item: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
+            // Existing installations must continue to find the original key.
             kSecAttrService: "local.psst.clipboard.history",
             kSecAttrAccount: "AES-GCM-v1"
         ]
@@ -23,7 +24,7 @@ enum HistoryKey {
 
         let key = SymmetricKey(size: .bits256)
         var newItem = item
-        newItem[kSecAttrLabel] = "psst encrypted clipboard history"
+        newItem[kSecAttrLabel] = "CocoPaste encrypted clipboard history"
         newItem[kSecValueData] = key.withUnsafeBytes { Data($0) }
         let added = SecItemAdd(newItem as CFDictionary, nil)
         if added == errSecDuplicateItem { return try load(allowCreation: false) }

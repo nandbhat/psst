@@ -14,7 +14,7 @@ public struct Clip: Identifiable, Codable {
     public var content: ClipContent {
         ClipContent(text, rtf: rtf, html: html, url: url, image: image, files: files)
     }
-    public let source: String?
+    fileprivate(set) public var source: String?
     public let bundleID: String?
     public let copiedAt: Date
     // Older databases have neither field.
@@ -59,7 +59,10 @@ public final class ClipboardHistory {
         do {
             if opening {
                 guard var disk = store else { throw CocoaError(.fileNoSuchFile) }
-                let restored = try disk.load()
+                var restored = try disk.load()
+                for i in restored.indices where restored[i].details.snippet && restored[i].source == "psst" {
+                    restored[i].source = "CocoPaste"
+                }
                 store = disk
                 couldNotOpen = false
                 erasePending = false
@@ -278,7 +281,7 @@ public final class ClipboardHistory {
         }
         let key = id ?? UUID()
         let snippet = Clip(id: key, text: text, rtf: nil, html: nil, url: nil, image: nil, files: nil,
-                           source: "psst", bundleID: nil, copiedAt: now(), organization: details, revision: UUID())
+                           source: "CocoPaste", bundleID: nil, copiedAt: now(), organization: details, revision: UUID())
         clips.removeAll { $0.id == key }
         clips.insert(snippet, at: 0)
         trim()
@@ -313,7 +316,7 @@ public final class ClipboardHistory {
         if !isPaused && !clips.contains(where: { $0.details.snippet && $0.content == value }) {
             // A menu recopy must not bypass future exclusions for its original source.
             let original = clips.first { $0.content == value }
-            remember(value, source: original?.source ?? "psst", bundleID: original?.bundleID)
+            remember(value, source: original?.source ?? "CocoPaste", bundleID: original?.bundleID)
         }
         return true
     }

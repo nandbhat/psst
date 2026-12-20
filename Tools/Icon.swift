@@ -1,4 +1,4 @@
-// Render the original psst mark at each macOS icon resolution.
+// Render the original CocoPaste mark at each macOS icon resolution.
 import CoreGraphics
 import Foundation
 import ImageIO

@@ -1,7 +1,7 @@
 
-# Contributing to psst
+# Contributing to CocoPaste
 
-psst is a native macOS clipboard manager. Keep clipboard processing local, preserve memory-only operation and use synthetic text in tests and screenshots.
+CocoPaste is a native macOS clipboard manager. Keep clipboard processing local, preserve memory-only operation and use synthetic text in tests and screenshots.
 
 ## Build and test
 
@@ -10,7 +10,7 @@ Use macOS 13 or newer with Apple Command Line Tools and Swift 5.9 or newer. From
 ```sh
 swift run HistoryChecks
 ./build-app.sh -c release
-open .build/psst.app
+open .build/CocoPaste.app
 ```
 
 The build script generates the app icon, includes the MIT license and signs the bundle locally. The app is ad hoc signed. A rebuild may require renewed Accessibility approval.
@@ -21,9 +21,11 @@ For release testing, use an isolated macOS account. Try a blank browser form, a 
 
 ## Package a beta
 
-For distribution, set `PSST_SIGN_IDENTITY` to a Developer ID Application identity before building. The script signs with hardened runtime and a timestamp. Notarize and staple the distribution separately, then test a fresh install and an update.
+For distribution, set `COCOPASTE_SIGN_IDENTITY` to a Developer ID Application identity before building. The script signs with hardened runtime and a timestamp. Notarize and staple the distribution separately, then test a fresh install and an update.
 
-Run `./build-dmg.sh 0.2.0-beta.2` on the target Mac architecture with the release version you intend to publish. It builds a release app, makes a read-only DMG with an Applications shortcut and writes the image and SHA-256 checksum under `.build/`. Attach both to the GitHub prerelease for the matching tag. Verify the mounted app and update the download link in the README for each release. The default ad hoc signature does not provide Developer ID verification or notarization.
+Run `./build-dmg.sh 0.2.1-beta.3` on the target Mac architecture with the release version you intend to publish. It builds a release app, makes a read-only DMG with an Applications shortcut and writes the image and SHA-256 checksum under `.build/`. Attach both to the GitHub prerelease for the matching tag. Verify the mounted app and update the download link in the README for each release. The default ad hoc signature does not provide Developer ID verification or notarization.
+
+Keep the original bundle ID, Application Support path, Keychain service and authenticated data format stable across updates. CocoPaste shares these with psst so users can open existing encrypted history.
 
 ## Measuring the essentials
 
@@ -41,7 +43,7 @@ For the [roadmap targets](ROADMAP.md), record the Mac model, OS and build. Measu
 ## Project map
 
 - `Sources/ClipboardCore` contains history, storage, selection, search and stack behavior.
-- `Sources/psst` contains the menu, shortcut registration, macOS panels and paste delivery.
+- `Sources/CocoPaste` contains the menu, shortcut registration, macOS panels and paste delivery.
 - `Tests/ClipboardCoreTests` contains the executable checks. Call new checks from the entry point in `HistoryTests.swift`.
 - `Tools/Icon.swift` generates the app icon with Core Graphics and ImageIO.
 

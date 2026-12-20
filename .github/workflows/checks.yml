@@ -11,4 +11,4 @@ jobs:
           persist-credentials: false
       - run: swift run HistoryChecks
       - run: ./build-app.sh -c release
-      - run: plutil -lint .build/psst.app/Contents/Info.plist
+      - run: plutil -lint .build/CocoPaste.app/Contents/Info.plist

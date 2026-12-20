@@ -80,7 +80,7 @@ private final class Selection: ObservableObject {
     }
 }
 
-// A key nonactivating panel borrows keyboard focus without activating psst.
+// A key nonactivating panel borrows keyboard focus without activating CocoPaste.
 // AppKit gives focus back when the panel orders out.
 final class HistoryPanel: NSPanel {
     private var selection = Selection()
@@ -199,7 +199,7 @@ final class HistoryPanel: NSPanel {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
-        title = "psst Clipboard History"
+        title = "CocoPaste Clipboard History"
     }
 
     func show(_ clips: [Clip], paused: Bool, canPaste: Bool, startStack: @escaping () -> Void, onPaste: @escaping (ClipContent) -> Bool) {
@@ -571,7 +571,7 @@ private struct HistoryStrip: View {
             if clips.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: paused ? "pause.circle" : "doc.on.clipboard").font(.largeTitle)
-                    Text(paused ? "Resume capture in the psst menu" : "Copy something to get started")
+                    Text(paused ? "Resume capture in the CocoPaste menu" : "Copy something to get started")
                     Button("New Snippet…") { organize(.edit(LibraryDraft(.snippet(nil, nil)))) }
                 }.foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

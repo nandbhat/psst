@@ -239,7 +239,7 @@ enum HistoryChecks {
         precondition(sent.isEmpty)
         precondition(prepare().finish(frontmost: 42, allowed: true, send: send) == .sent)
         precondition(sent == [42])
-        history.poll(source: "psst")
+        history.poll(source: "CocoPaste")
         precondition(history.clips.map(\.id) == original.map(\.id))
         precondition(history.clips[1].source == "Notes")
         precondition(history.clips[1].copiedAt == original[1].copiedAt)

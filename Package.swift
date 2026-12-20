@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "psst",
+    name: "CocoPaste",
     platforms: [.macOS(.v13)],
     targets: [
         .target(name: "ClipboardCore"),
-        .executableTarget(name: "psst", dependencies: ["ClipboardCore"]),
+        .executableTarget(name: "CocoPaste", dependencies: ["ClipboardCore"]),
         .executableTarget(name: "HistoryChecks", dependencies: ["ClipboardCore"], path: "Tests/ClipboardCoreTests")
     ]
 )
